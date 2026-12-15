@@ -27,6 +27,19 @@ type Profile = {
   slug: string;
   display_name: string;
   bio: string;
+  public_phone: string;
+  public_whatsapp: string;
+  public_email: string;
+  contact_form_enabled: boolean;
+};
+
+type ContactMessage = {
+  message_id: string;
+  shopper_name: string;
+  shopper_email: string;
+  body: string;
+  status: "new" | "handled";
+  created_at: string;
 };
 
 type Media = {
@@ -76,6 +89,10 @@ function formatBytes(bytes: number) {
 }
 
 function publicPageUrl(slug: string) {
+  const storefrontUrl = import.meta.env.VITE_STOREFRONT_URL?.replace(/\/+$/, "");
+  if (storefrontUrl) {
+    return `${storefrontUrl}/shop/${encodeURIComponent(slug)}`;
+  }
   return `${window.location.origin}/moments/${encodeURIComponent(slug)}`;
 }
 
@@ -190,7 +207,12 @@ export function MomentsPage({
   const [slug, setSlug] = useState(`shop-${ownerId.slice(0, 8)}`);
   const [displayName, setDisplayName] = useState(ownerName);
   const [bio, setBio] = useState("");
+  const [publicPhone, setPublicPhone] = useState("");
+  const [publicWhatsApp, setPublicWhatsApp] = useState("");
+  const [publicEmail, setPublicEmail] = useState("");
+  const [contactFormEnabled, setContactFormEnabled] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [caption, setCaption] = useState("");
   const [visibility, setVisibility] = useState<"private" | "public">("private");
@@ -215,10 +237,10 @@ export function MomentsPage({
     setLoading(true);
     setErrorMessage("");
     try {
-      const [profileResult, postResult] = await Promise.all([
+      const [profileResult, postResult, messageResult] = await Promise.all([
         supabase
           .from("owner_moment_profiles")
-          .select("owner_id,slug,display_name,bio")
+          .select("owner_id,slug,display_name,bio,public_phone,public_whatsapp,public_email,contact_form_enabled")
           .eq("owner_id", ownerId)
           .maybeSingle(),
         supabase
@@ -226,9 +248,11 @@ export function MomentsPage({
           .select("id,caption,visibility,status,created_at,published_at")
           .eq("owner_id", ownerId)
           .order("created_at", { ascending: false }),
+        supabase.rpc("get_owner_moment_contact_messages"),
       ]);
       if (profileResult.error) throw profileResult.error;
       if (postResult.error) throw postResult.error;
+      if (messageResult.error) throw messageResult.error;
 
       const postRows = (postResult.data ?? []) as Omit<Post, "media">[];
       const mediaResult = postRows.length
@@ -250,10 +274,15 @@ export function MomentsPage({
 
       const currentProfile = profileResult.data as Profile | null;
       setProfile(currentProfile);
+      setContactMessages((messageResult.data ?? []) as ContactMessage[]);
       if (currentProfile) {
         setSlug(currentProfile.slug);
         setDisplayName(currentProfile.display_name);
         setBio(currentProfile.bio);
+        setPublicPhone(currentProfile.public_phone ?? "");
+        setPublicWhatsApp(currentProfile.public_whatsapp ?? "");
+        setPublicEmail(currentProfile.public_email ?? "");
+        setContactFormEnabled(currentProfile.contact_form_enabled ?? false);
       }
       setPosts(
         postRows.map((post) => ({ ...post, media: mediaByPost.get(post.id) ?? [] })),
@@ -297,11 +326,15 @@ export function MomentsPage({
             slug: normalizedSlug,
             display_name: displayName.trim(),
             bio: bio.trim(),
+            public_phone: publicPhone.trim(),
+            public_whatsapp: publicWhatsApp.trim(),
+            public_email: publicEmail.trim(),
+            contact_form_enabled: contactFormEnabled,
             updated_at: new Date().toISOString(),
           },
           { onConflict: "owner_id" },
         )
-        .select("owner_id,slug,display_name,bio")
+        .select("owner_id,slug,display_name,bio,public_phone,public_whatsapp,public_email,contact_form_enabled")
         .single();
       if (error) throw error;
       setProfile(data as Profile);
@@ -433,7 +466,7 @@ export function MomentsPage({
       setVisibility("private");
       setNotice(
         visibility === "public"
-          ? "Your post is published on your public page."
+          ? "Your post is live on the public Fashion Connect storefront."
           : "Saved privately to your page for a future repost.",
       );
       await reload();
@@ -466,7 +499,7 @@ export function MomentsPage({
     setErrorMessage("");
     try {
       await publishSavedPost(ownerId, post);
-      setNotice("Your saved post is now public.");
+      setNotice("Your saved post is live on the public Fashion Connect storefront.");
       await reload();
     } catch (error) {
       setErrorMessage(
@@ -551,6 +584,27 @@ export function MomentsPage({
     } catch {
       setNotice(publicPageUrl(profile.slug));
     }
+  }
+
+  async function markContactHandled(message: ContactMessage) {
+    if (!supabase) return;
+    setBusy(message.message_id);
+    setErrorMessage("");
+    const { error } = await supabase
+      .from("owner_moment_contact_messages")
+      .update({ status: "handled" })
+      .eq("id", message.message_id);
+    if (error) {
+      setErrorMessage(error.message);
+    } else {
+      setContactMessages((current) =>
+        current.map((item) =>
+          item.message_id === message.message_id ? { ...item, status: "handled" } : item,
+        ),
+      );
+      setNotice("Message marked as handled.");
+    }
+    setBusy("");
   }
 
   if (!supabase) {
@@ -870,7 +924,7 @@ export function MomentsPage({
             )}
             {profile && (
               <a className="moments-profile-url" href={publicPageUrl(profile.slug)} target="_blank" rel="noreferrer">
-                {window.location.host}/moments/{profile.slug}
+                {publicPageUrl(profile.slug).replace(/^https?:\/\//, "")}
               </a>
             )}
             {profileOpen && (
@@ -882,13 +936,33 @@ export function MomentsPage({
                 <label>
                   Page link
                   <span className="moments-slug-input">
-                    <span>/moments/</span>
+                    <span>{import.meta.env.VITE_STOREFRONT_URL ? "/shop/" : "/moments/"}</span>
                     <input value={slug} onChange={(event) => setSlug(event.target.value)} maxLength={40} pattern="[a-zA-Z0-9-]+" required />
                   </span>
                 </label>
                 <label>
                   About your shop
                   <textarea value={bio} onChange={(event) => setBio(event.target.value)} maxLength={500} rows={3} />
+                </label>
+                <label>
+                  Public phone number
+                  <input value={publicPhone} onChange={(event) => setPublicPhone(event.target.value)} maxLength={32} type="tel" placeholder="Leave blank to keep private" />
+                </label>
+                <label>
+                  Public WhatsApp number
+                  <input value={publicWhatsApp} onChange={(event) => setPublicWhatsApp(event.target.value)} maxLength={32} type="tel" placeholder="Include country code" />
+                </label>
+                <label>
+                  Public email
+                  <input value={publicEmail} onChange={(event) => setPublicEmail(event.target.value)} maxLength={254} type="email" placeholder="Leave blank to keep private" />
+                </label>
+                <label className="moments-contact-toggle">
+                  <input
+                    type="checkbox"
+                    checked={contactFormEnabled}
+                    onChange={(event) => setContactFormEnabled(event.target.checked)}
+                  />
+                  Accept messages through Fashion Connect
                 </label>
                 <button className="primary-button" type="submit" disabled={busy === "profile"}>
                   {busy === "profile" ? <LoaderCircle className="moments-spinner" size={15} /> : <Check size={15} />}
@@ -898,8 +972,46 @@ export function MomentsPage({
             )}
           </section>
 
+          <section className="panel moments-contact-inbox">
+            <div className="moments-inbox-heading">
+              <div>
+                <p className="moments-kicker">SHOPPER MESSAGES</p>
+                <h3>Contact inbox</h3>
+              </div>
+              <span>{contactMessages.filter((message) => message.status === "new").length}</span>
+            </div>
+            {contactMessages.length ? (
+              <div className="moments-inbox-list">
+                {contactMessages.map((message) => (
+                  <article className={`moments-inbox-message ${message.status}`} key={message.message_id}>
+                    <div className="moments-inbox-message-heading">
+                      <strong>{message.shopper_name || "Fashion Connect shopper"}</strong>
+                      <time>{friendlyDate(message.created_at)}</time>
+                    </div>
+                    <a href={`mailto:${message.shopper_email}`}>{message.shopper_email}</a>
+                    <p>{message.body}</p>
+                    {message.status === "new" ? (
+                      <button
+                        type="button"
+                        disabled={busy === message.message_id}
+                        onClick={() => void markContactHandled(message)}
+                      >
+                        {busy === message.message_id ? <LoaderCircle className="moments-spinner" size={14} /> : <Check size={14} />}
+                        Mark handled
+                      </button>
+                    ) : (
+                      <small className="moments-message-handled">Handled</small>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="moments-side-copy">Shopper messages sent through your public page will appear here.</p>
+            )}
+          </section>
+
           <p className="moments-privacy-note">
-            Private drafts are accessible only to your signed-in shop account. Public posts are available to anyone with your page URL.
+            Private drafts are accessible only to your signed-in shop account. Contact details are shown only when you add them above.
           </p>
         </aside>
       </div>
