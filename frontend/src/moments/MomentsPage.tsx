@@ -9,13 +9,20 @@ import {
 } from "react";
 import {
   ArrowUpRight,
+  Bookmark,
   Check,
   Film,
   Globe,
+  Grid2X2,
+  Heart,
   ImagePlus,
   LockKeyhole,
   LoaderCircle,
+  MessageCircle,
   Plus,
+  Send,
+  Share2,
+  Store,
   Trash2,
   X,
 } from "lucide-react";
@@ -216,6 +223,8 @@ export function MomentsPage({
   const [files, setFiles] = useState<File[]>([]);
   const [caption, setCaption] = useState("");
   const [visibility, setVisibility] = useState<"private" | "public">("private");
+  const [activeLibrary, setActiveLibrary] = useState<"published" | "drafts">("published");
+  const [dragActive, setDragActive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
@@ -230,6 +239,14 @@ export function MomentsPage({
   const publishedPosts = useMemo(
     () => posts.filter((post) => post.status === "published"),
     [posts],
+  );
+  const filePreviews = useMemo(
+    () => files.map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [files],
+  );
+  useEffect(
+    () => () => filePreviews.forEach(({ url }) => URL.revokeObjectURL(url)),
+    [filePreviews],
   );
 
   const reload = useCallback(async () => {
@@ -349,9 +366,7 @@ export function MomentsPage({
     }
   }
 
-  function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
-    const chosen = Array.from(event.currentTarget.files ?? []);
-    event.currentTarget.value = "";
+  function acceptFiles(chosen: File[]) {
     if (!chosen.length) return;
     if (chosen.length > maxPostFiles) {
       setErrorMessage(`Choose up to ${maxPostFiles} photos for one post.`);
@@ -374,6 +389,12 @@ export function MomentsPage({
     }
     setErrorMessage("");
     setFiles(chosen);
+  }
+
+  function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    acceptFiles(chosen);
   }
 
   async function uploadFile(postId: string, file: File, displayOrder: number) {
@@ -576,16 +597,6 @@ export function MomentsPage({
     }
   }
 
-  async function copyPageLink() {
-    if (!profile) return;
-    try {
-      await navigator.clipboard.writeText(publicPageUrl(profile.slug));
-      setNotice("Your public page link was copied.");
-    } catch {
-      setNotice(publicPageUrl(profile.slug));
-    }
-  }
-
   async function markContactHandled(message: ContactMessage) {
     if (!supabase) return;
     setBusy(message.message_id);
@@ -618,30 +629,20 @@ export function MomentsPage({
 
   return (
     <section className="moments-page" aria-label="Fashion Connect Moments">
-      <div className="moments-heading">
-        <div>
-          <p className="moments-kicker">YOUR SHOP’S STORY</p>
-          <h2>Moments</h2>
-          <p>Publish fashion photos and videos, or keep ideas private for later.</p>
-        </div>
+      <header className="moments-heading">
         <div className="moments-heading-actions">
           {profile && (
-            <>
-              <button className="secondary-button" type="button" onClick={copyPageLink}>
-                <ArrowUpRight size={15} /> Copy public page link
-              </button>
-              <a
-                className="primary-button moments-visit-link"
-                href={publicPageUrl(profile.slug)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Visit page <ArrowUpRight size={15} />
-              </a>
-            </>
+            <a
+              className="secondary-button moments-visit-link"
+              href={publicPageUrl(profile.slug)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View public page <ArrowUpRight size={15} />
+            </a>
           )}
         </div>
-      </div>
+      </header>
 
       {notice && (
         <p className="moments-notice" role="status">
@@ -655,19 +656,19 @@ export function MomentsPage({
       )}
 
       <div className="moments-layout">
-        <div className="moments-main-column">
+        <div className="moments-composer-layout">
           <section className="panel moments-create-card" aria-labelledby="moments-create-title">
             <div className="moments-section-heading">
               <div className="moments-section-icon"><ImagePlus size={19} /></div>
               <div>
                 <h3 id="moments-create-title">Create a post</h3>
-                <p>Photos and short videos from your shop.</p>
+                <p>Add media, write a caption, and choose your audience.</p>
               </div>
             </div>
 
             <form className="moments-create-form" onSubmit={createPost}>
               <label className="moments-caption-label">
-                Caption
+                <span>Caption <small>Optional</small></span>
                 <textarea
                   maxLength={2200}
                   rows={3}
@@ -675,12 +676,12 @@ export function MomentsPage({
                   onChange={(event) => setCaption(event.target.value)}
                   placeholder="Share the story behind this look…"
                 />
-                <small>{caption.length}/2200</small>
+                <small className="moments-caption-count">{caption.length}/2200</small>
               </label>
 
               <input
                 ref={fileInputRef}
-                className="visually-hidden"
+                className="moments-file-input"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
                 multiple
@@ -688,28 +689,47 @@ export function MomentsPage({
                 disabled={Boolean(busy)}
               />
               <button
-                className="moments-file-picker"
+                className={`moments-dropzone${dragActive ? " is-drag-active" : ""}`}
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
+                onDragEnter={(event) => {
+                  event.preventDefault();
+                  setDragActive(true);
+                }}
+                onDragOver={(event) => event.preventDefault()}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDragActive(false);
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragActive(false);
+                  acceptFiles(Array.from(event.dataTransfer.files));
+                }}
                 disabled={Boolean(busy)}
               >
-                <Plus size={17} /> Choose photos or a video
-                <span>Up to 10 photos, or one video · private originals saved in Supabase</span>
+                <span className="moments-dropzone-icon"><Plus size={18} /></span>
+                <span className="moments-dropzone-copy">
+                  <strong>{files.length ? `${files.length} file${files.length === 1 ? "" : "s"} selected` : "Drop photos or a video"}</strong>
+                  <small>Up to 10 photos or one video · 15 MB photos · 100 MB video</small>
+                </span>
+                <span className="moments-browse-button">{files.length ? "Change" : "Browse"}</span>
               </button>
 
               {files.length > 0 && (
-                <div className="moments-selected-files" aria-label="Selected media">
+                <div className="moments-selected-list" aria-label="Selected media">
                   {files.map((file, index) => (
-                    <div className="moments-selected-file" key={`${file.name}-${index}`}>
-                      {videoTypes.has(file.type) ? <Film size={16} /> : <ImagePlus size={16} />}
-                      <span>{file.name}</span>
+                    <div className="moments-selected-item" key={`${file.name}-${index}`}>
+                      {videoTypes.has(file.type) ? <Film size={14} /> : <ImagePlus size={14} />}
+                      <span title={file.name}>{file.name}</span>
                       <small>{formatBytes(file.size)}</small>
                       <button
                         type="button"
                         aria-label={`Remove ${file.name}`}
                         onClick={() => setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}
                       >
-                        <X size={15} />
+                        <X size={13} />
                       </button>
                     </div>
                   ))}
@@ -717,7 +737,7 @@ export function MomentsPage({
               )}
 
               <fieldset className="moments-visibility">
-                <legend>Who can see this post?</legend>
+                <legend>Choose your audience</legend>
                 <label className={visibility === "public" ? "selected" : ""}>
                   <input
                     type="radio"
@@ -727,7 +747,8 @@ export function MomentsPage({
                     onChange={() => setVisibility("public")}
                   />
                   <Globe size={17} />
-                  <span><strong>Public</strong><small>Anyone can visit your page</small></span>
+                  <span><strong>Public</strong><small>Visible to visitors on your shop page</small></span>
+                  {visibility === "public" && <Check size={15} className="moments-audience-check" />}
                 </label>
                 <label className={visibility === "private" ? "selected" : ""}>
                   <input
@@ -739,6 +760,7 @@ export function MomentsPage({
                   />
                   <LockKeyhole size={17} />
                   <span><strong>Private</strong><small>Only you can see it; save for later</small></span>
+                  {visibility === "private" && <Check size={15} className="moments-audience-check" />}
                 </label>
               </fieldset>
 
@@ -761,154 +783,219 @@ export function MomentsPage({
             </form>
           </section>
 
-          <section className="moments-post-section" aria-labelledby="moments-drafts-title">
-            <div className="moments-list-heading">
+          <aside className="moments-live-preview" aria-label="Public post preview">
+            <div className="moments-live-preview-heading">
               <div>
-                <h3 id="moments-drafts-title">Saved for later</h3>
-                <p>Private posts are visible only to you.</p>
+                <p className="moments-kicker">SHOP FEED</p>
+                <h3>Post preview</h3>
               </div>
-              <span>{draftPosts.length}</span>
+              <span className={`moments-preview-audience ${visibility}`}>
+                {visibility === "public" ? <Globe size={12} /> : <LockKeyhole size={12} />}
+                {visibility === "public" ? "Public" : "Private"}
+              </span>
             </div>
-            {loading ? (
-              <div className="panel moments-loading" role="status">
-                <LoaderCircle className="moments-spinner" size={19} /> Loading your posts…
+            <div className="moments-reel-preview">
+              <div className="moments-reel-preview-media">
+                {filePreviews[0] && (
+                  videoTypes.has(filePreviews[0].file.type) ? (
+                    <video src={filePreviews[0].url} autoPlay muted loop playsInline />
+                  ) : (
+                    <img src={filePreviews[0].url} alt="Preview of the selected post media" />
+                  )
+                )}
+                {!filePreviews.length && (
+                  <div className="moments-preview-placeholder">
+                    <ImagePlus size={28} />
+                    <span>Your photo or video will appear here</span>
+                  </div>
+                )}
               </div>
-            ) : draftPosts.length ? (
-              <div className="moments-post-grid">
-                {draftPosts.map((post) => (
-                  <article className="panel moments-post-card" key={post.id}>
-                    <div className="moments-post-card-heading">
-                      <span className="moments-post-visibility private">
-                        <LockKeyhole size={13} /> Private draft
-                      </span>
-                      <time>{friendlyDate(post.created_at)}</time>
-                    </div>
-                    {post.caption && <p className="moments-post-caption">{post.caption}</p>}
-                    <div className="moments-post-media-list">
-                      {post.media.map((media) => (
-                        <div className="moments-post-media" key={media.id}>
-                          {media.media_type === "video" ? <Film size={16} /> : <ImagePlus size={16} />}
-                          <span>{media.file_name}</span>
-                          <small>{formatBytes(Number(media.file_size_bytes))}</small>
-                        </div>
-                      ))}
-                      {!post.media.length && <small>No media uploaded yet.</small>}
-                      {post.media.some((media) => !media.storage_path) && (
-                        <small>
-                          This draft uses the previous storage setup. Delete it and upload the files again.
-                        </small>
-                      )}
-                    </div>
-                    <div className="moments-post-actions">
-                      <button
-                        className="primary-button"
-                        type="button"
-                        disabled={
-                          Boolean(busy) ||
-                          !post.media.length ||
-                          post.media.some((media) => !media.storage_path)
-                        }
-                        onClick={() => void publishDraft(post)}
-                      >
-                        {busy === post.id ? <LoaderCircle className="moments-spinner" size={15} /> : <Globe size={15} />}
-                        Publish
-                      </button>
-                      <button
-                        className="icon-button moments-delete-button"
-                        type="button"
-                        aria-label="Delete saved post"
-                        disabled={Boolean(busy)}
-                        onClick={() => void deleteDraft(post)}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </article>
-                ))}
+              <div className="moments-reel-preview-scrim" />
+              {files.length > 1 && (
+                <span className="moments-preview-media-count">1 of {files.length}</span>
+              )}
+              <div className="moments-reel-preview-content">
+                <div className="moments-preview-shop">
+                  <span>{(profile?.display_name || ownerName).slice(0, 1).toUpperCase()}</span>
+                  <div>
+                    <strong>{profile?.display_name || ownerName}</strong>
+                    <small>@{profile?.slug || slug}</small>
+                  </div>
+                  <ArrowUpRight size={14} />
+                </div>
+                <p>{caption || "Your caption will appear here."}</p>
+                <div className="moments-preview-meta">
+                  <span><Store size={12} /> Independent shop</span>
+                  <span>Just now</span>
+                </div>
               </div>
-            ) : (
-              <div className="panel moments-empty">
-                <LockKeyhole size={20} />
-                <strong>No private posts yet</strong>
-                <p>Save a post as Private and it will stay here for a future repost.</p>
+              <div className="moments-preview-actions" aria-hidden="true">
+                <span><Heart size={18} /><small>Like</small></span>
+                <span><MessageCircle size={18} /><small>Comment</small></span>
+                <span><Bookmark size={17} /><small>Save</small></span>
+                <span><Send size={17} /><small>Contact</small></span>
+                <span><Share2 size={17} /><small>Share</small></span>
               </div>
-            )}
-          </section>
-
-          <section className="moments-post-section" aria-labelledby="moments-published-title">
-            <div className="moments-list-heading">
-              <div>
-                <h3 id="moments-published-title">Published on your page</h3>
-                <p>These posts are visible to anyone with your page link.</p>
-              </div>
-              <span>{publishedPosts.length}</span>
             </div>
-            {publishedPosts.length ? (
-              <div className="moments-post-grid">
-                {publishedPosts.map((post) => (
-                  <article className="panel moments-post-card" key={post.id}>
-                    <div className="moments-post-card-heading">
-                      <span className="moments-post-visibility public">
-                        <Globe size={13} /> Public
-                      </span>
-                      <time>{friendlyDate(post.published_at ?? post.created_at)}</time>
-                    </div>
-                    {post.caption && <p className="moments-post-caption">{post.caption}</p>}
-                    <div className="moments-public-preview">
-                      {post.media.slice(0, 3).map((media) => {
-                        const url = publicStorageUrl(media.public_storage_path);
-                        if (!url) return null;
-                        return media.media_type === "video" ? (
-                          <video key={media.id} src={url} controls playsInline preload="none" />
-                        ) : (
-                          <img key={media.id} src={url} alt="" loading="lazy" />
-                        );
-                      })}
-                    </div>
-                    <div className="moments-post-actions">
-                      <a className="secondary-button" href={publicPageUrl(profile?.slug ?? "")} target="_blank" rel="noreferrer">
-                        <ArrowUpRight size={15} /> View page
-                      </a>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        disabled={Boolean(busy)}
-                        onClick={() => void makePrivate(post)}
-                      >
-                        {busy === post.id ? <LoaderCircle className="moments-spinner" size={15} /> : <LockKeyhole size={15} />}
-                        Make private
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="panel moments-empty">
-                <Globe size={20} />
-                <strong>Your page is ready when you are</strong>
-                <p>Choose Public when creating a post to share it on your page.</p>
-              </div>
-            )}
-          </section>
+            <p className="moments-preview-note">
+              {visibility === "public"
+                ? "This is how the post will appear in your shop feed."
+                : "Only you can see this draft until you publish it."}
+              {files.length > 1 && " The feed displays the first selected file."}
+            </p>
+          </aside>
         </div>
 
-        <aside className="moments-side-column">
-          <section className="panel moments-connection-card">
-            <div className="moments-section-heading">
-              <div className="moments-storage-mark"><LockKeyhole size={18} /></div>
+          <section className="panel moments-library" aria-labelledby="moments-library-title">
+            <div className="moments-library-heading">
               <div>
-                <h3>Supabase Storage</h3>
-                <p>Private originals · public copies</p>
+                <p className="moments-kicker"><Grid2X2 size={12} /> YOUR CONTENT</p>
+                <h3 id="moments-library-title">Post library</h3>
+                <p>Keep drafts private or manage what shoppers can see.</p>
+              </div>
+              <div className="moments-library-tabs" role="tablist" aria-label="Post library">
+                <button
+                  type="button"
+                  role="tab"
+                  id="moments-tab-published"
+                  aria-selected={activeLibrary === "published"}
+                  aria-controls="moments-panel-published"
+                  onClick={() => setActiveLibrary("published")}
+                >
+                  <Globe size={14} /> Published <span>{publishedPosts.length}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="moments-tab-drafts"
+                  aria-selected={activeLibrary === "drafts"}
+                  aria-controls="moments-panel-drafts"
+                  onClick={() => setActiveLibrary("drafts")}
+                >
+                  <Bookmark size={14} /> Saved <span>{draftPosts.length}</span>
+                </button>
               </div>
             </div>
-            <p className="moments-side-copy">
-              Private originals stay in an owner-only bucket. Publishing creates a separate copy in the public bucket.
-            </p>
-            <small className="moments-limit-note">
-              Images: 15 MB max · Videos: 100 MB max · MP4, WebM, or MOV
-            </small>
+            {loading ? (
+              <div className="moments-loading" role="status">
+                <LoaderCircle className="moments-spinner" size={19} /> Loading your posts…
+              </div>
+            ) : activeLibrary === "drafts" ? (
+              <div id="moments-panel-drafts" role="tabpanel" aria-labelledby="moments-tab-drafts">
+                {draftPosts.length ? (
+                  <div className="moments-post-grid">
+                    {draftPosts.map((post) => (
+                      <article className="moments-post-card" key={post.id}>
+                        <div className="moments-post-card-heading">
+                          <span className="moments-post-visibility private">
+                            <LockKeyhole size={13} /> Private draft
+                          </span>
+                          <time>{friendlyDate(post.created_at)}</time>
+                        </div>
+                        {post.caption && <p className="moments-post-caption">{post.caption}</p>}
+                        <div className="moments-post-media-list">
+                          {post.media.map((media) => (
+                            <div className="moments-post-media" key={media.id}>
+                              {media.media_type === "video" ? <Film size={16} /> : <ImagePlus size={16} />}
+                              <span>{media.file_name}</span>
+                              <small>{formatBytes(Number(media.file_size_bytes))}</small>
+                            </div>
+                          ))}
+                          {!post.media.length && <small>No media uploaded yet.</small>}
+                          {post.media.some((media) => !media.storage_path) && (
+                            <small>
+                              This draft uses the previous storage setup. Delete it and upload the files again.
+                            </small>
+                          )}
+                        </div>
+                        <div className="moments-post-actions">
+                          <button
+                            className="primary-button"
+                            type="button"
+                            disabled={
+                              Boolean(busy) ||
+                              !post.media.length ||
+                              post.media.some((media) => !media.storage_path)
+                            }
+                            onClick={() => void publishDraft(post)}
+                          >
+                            {busy === post.id ? <LoaderCircle className="moments-spinner" size={15} /> : <Globe size={15} />}
+                            Publish
+                          </button>
+                          <button
+                            className="icon-button moments-delete-button"
+                            type="button"
+                            aria-label="Delete saved post"
+                            disabled={Boolean(busy)}
+                            onClick={() => void deleteDraft(post)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="moments-empty">
+                    <LockKeyhole size={20} />
+                    <strong>No private posts yet</strong>
+                    <p>Save a post as Private and it will stay here for a future repost.</p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div id="moments-panel-published" role="tabpanel" aria-labelledby="moments-tab-published">
+                {publishedPosts.length ? (
+                  <div className="moments-post-grid">
+                    {publishedPosts.map((post) => (
+                      <article className="moments-post-card" key={post.id}>
+                        <div className="moments-post-card-heading">
+                          <span className="moments-post-visibility public">
+                            <Globe size={13} /> Public
+                          </span>
+                          <time>{friendlyDate(post.published_at ?? post.created_at)}</time>
+                        </div>
+                        {post.caption && <p className="moments-post-caption">{post.caption}</p>}
+                        <div className="moments-public-preview">
+                          {post.media.slice(0, 3).map((media) => {
+                            const url = publicStorageUrl(media.public_storage_path);
+                            if (!url) return null;
+                            return media.media_type === "video" ? (
+                              <video key={media.id} src={url} controls playsInline preload="none" />
+                            ) : (
+                              <img key={media.id} src={url} alt="" loading="lazy" />
+                            );
+                          })}
+                        </div>
+                        <div className="moments-post-actions">
+                          <a className="secondary-button" href={publicPageUrl(profile?.slug ?? "")} target="_blank" rel="noreferrer">
+                            <ArrowUpRight size={15} /> View page
+                          </a>
+                          <button
+                            className="secondary-button"
+                            type="button"
+                            disabled={Boolean(busy)}
+                            onClick={() => void makePrivate(post)}
+                          >
+                            {busy === post.id ? <LoaderCircle className="moments-spinner" size={15} /> : <LockKeyhole size={15} />}
+                            Make private
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="moments-empty">
+                    <Globe size={20} />
+                    <strong>Your page is ready when you are</strong>
+                    <p>Choose Public when creating a post to share it on your page.</p>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
 
+        <aside className="moments-side-column">
           <section className="panel moments-page-profile">
             <div className="moments-profile-heading">
               <div>
