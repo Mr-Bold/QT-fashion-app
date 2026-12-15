@@ -259,6 +259,7 @@ type HighlightedRecord = {
 const initialCustomerRecords: CustomerRecord[] = [];
 
 const portraitUrl = (photo: string) => photo;
+const defaultCustomerPortrait = "/customer-portraits/ama.jpg";
 
 type MeasurementCategory = {
   id: string;
@@ -284,10 +285,17 @@ type MeasurementEntry = {
 type MeasurementImage = {
   url: string;
   path?: string;
+  galleryItemId?: string;
 };
 
 type MeasurementPhotoDraft = MeasurementImage & {
   file?: File;
+};
+
+type SelectedMeasurementPhoto = {
+  entry: MeasurementEntry;
+  photo: MeasurementImage;
+  kind: "garment" | "style";
 };
 
 type MeasurementSubmission = {
@@ -1103,6 +1111,8 @@ function App() {
   const [measurementStylePhotos, setMeasurementStylePhotos] = useState<
     MeasurementPhotoDraft[]
   >([]);
+  const [selectedMeasurementPhoto, setSelectedMeasurementPhoto] =
+    useState<SelectedMeasurementPhoto | null>(null);
   const [pendingMeasurementSubmission, setPendingMeasurementSubmission] =
     useState<MeasurementSubmission | null>(null);
   const [customerNamePrefill, setCustomerNamePrefill] = useState("");
@@ -1121,7 +1131,11 @@ function App() {
             "Camera access is not available in this browser. Use Upload or Gallery instead.",
           );
         return navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user" },
+          video: {
+            facingMode: {
+              ideal: cameraTarget === "customer" ? "environment" : "user",
+            },
+          },
           audio: false,
         });
       })
@@ -2044,12 +2058,31 @@ function App() {
   const selectedGalleryRecord = clothRecords.find(
     (cloth) => cloth.id === selectedGalleryRecordId,
   );
+  const selectedMeasurementPhotoGalleryRecord =
+    selectedMeasurementPhoto?.photo.galleryItemId
+      ? clothRecords.find(
+          (cloth) =>
+            cloth.id === selectedMeasurementPhoto.photo.galleryItemId,
+        )
+      : undefined;
+  const selectedGalleryItemHistory = selectedGalleryRecord
+    ? galleryCustomerHistory
+        .filter((entry) => entry.galleryItemId === selectedGalleryRecord.id)
+        .sort(
+          (left, right) =>
+            new Date(right.savedAt).getTime() -
+            new Date(left.savedAt).getTime(),
+        )
+    : [];
 
   useEffect(() => {
-    if (!expandedGalleryImageId) return;
+    if (!expandedGalleryImageId && !selectedMeasurementPhoto) return;
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setExpandedGalleryImageId(null);
+      if (event.key === "Escape") {
+        setExpandedGalleryImageId(null);
+        setSelectedMeasurementPhoto(null);
+      }
     };
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", closeOnEscape);
@@ -2057,7 +2090,7 @@ function App() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [expandedGalleryImageId]);
+  }, [expandedGalleryImageId, selectedMeasurementPhoto]);
 
   useEffect(() => {
     if (!confirmationDialog) return;
@@ -2101,6 +2134,13 @@ function App() {
     ? customerGarments.filter(
         (record) =>
           record.customerId === (selectedCustomer.dbId ?? selectedCustomer.id),
+      )
+    : [];
+  const selectedCustomerMeasurements = selectedCustomer
+    ? measurementEntries.filter((entry) =>
+        entry.customerId
+          ? entry.customerId === (selectedCustomer.dbId ?? selectedCustomer.id)
+          : entry.customer === selectedCustomer.name,
       )
     : [];
   const selectedCustomerTimeline: CustomerTimelineItem[] = selectedCustomer
@@ -2346,6 +2386,12 @@ function App() {
   ];
   const notificationCount =
     unreadActivityCount + operationalNotifications.length;
+  const reminderLabel =
+    operationalNotifications.length === 1 ? "reminder" : "reminders";
+  const activityItemLabel = unreadActivityCount === 1 ? "item" : "items";
+  const notificationButtonLabel = notificationCount
+    ? `Notifications: ${operationalNotifications.length} ${reminderLabel} and ${unreadActivityCount} unread activity ${activityItemLabel}`
+    : "Notifications";
   const activityActionLabel = (action: string) =>
     ({
       "order.created": "Created an order",
@@ -2441,6 +2487,14 @@ function App() {
     setReadActivityIds((current) =>
       Array.from(new Set([...current, ...allIds])),
     );
+  }
+
+  function openDashboardOrders(status?: string) {
+    setSearchTerm("");
+    setOrderSearch("");
+    setOrderDeliveryFilter("All Delivery Dates");
+    setOrderStatusFilter(status ?? "All Statuses");
+    setActivePage("Orders");
   }
 
   function openRecord(page: HighlightedRecord["page"], id: string) {
@@ -3717,7 +3771,11 @@ function App() {
     setCameraError("");
   }
 
-  function applyPickedPhoto(file: File, dataUrl: string) {
+  function applyPickedPhoto(
+    file: File,
+    dataUrl: string,
+    galleryItemId?: string,
+  ) {
     if (cameraTarget === "customer") {
       setCustomerPhotoPreview(dataUrl);
       setCustomerPhotoFile(file);
@@ -3730,7 +3788,14 @@ function App() {
           openNotice("A measurement can have up to 2 garment photos.");
           return current;
         }
-        return [...current, { url: dataUrl, file }];
+        return [
+          ...current,
+          {
+            url: dataUrl,
+            file,
+            ...(galleryItemId ? { galleryItemId } : {}),
+          },
+        ];
       });
     } else if (cameraTarget === "measurementStyle") {
       setMeasurementStylePhotos((current) => {
@@ -3738,7 +3803,14 @@ function App() {
           openNotice("A measurement can have up to 3 style photos.");
           return current;
         }
-        return [...current, { url: dataUrl, file }];
+        return [
+          ...current,
+          {
+            url: dataUrl,
+            file,
+            ...(galleryItemId ? { galleryItemId } : {}),
+          },
+        ];
       });
     }
     closePhotoPicker();
@@ -3839,7 +3911,7 @@ function App() {
     );
   }
 
-  async function selectGalleryPhoto(photo: string) {
+  async function selectGalleryPhoto(photo: string, galleryItemId?: string) {
     if (!cameraTarget) return;
     if (
       cameraTarget === "measurementGarment" &&
@@ -3867,7 +3939,7 @@ function App() {
         setCustomerPhotoFile(prepared.file);
         setCustomerPhotoPreview(prepared.dataUrl);
       } else {
-        applyPickedPhoto(prepared.file, prepared.dataUrl);
+        applyPickedPhoto(prepared.file, prepared.dataUrl, galleryItemId);
         return;
       }
     } catch (error) {
@@ -4549,10 +4621,10 @@ function App() {
   async function completeMeasurementSave(submission: MeasurementSubmission) {
     let measurementEntryId = `MEA-${crypto.randomUUID()}`;
     let savedGarmentPhotos: MeasurementImage[] = submission.garmentPhotos.map(
-      ({ url, path }) => ({ url, path }),
+      ({ url, path, galleryItemId }) => ({ url, path, galleryItemId }),
     );
     let savedStylePhotos: MeasurementImage[] = submission.stylePhotos.map(
-      ({ url, path }) => ({ url, path }),
+      ({ url, path, galleryItemId }) => ({ url, path, galleryItemId }),
     );
     const categoryName =
       measurementCategories.find(
@@ -4576,25 +4648,33 @@ function App() {
             value: Number(value),
           })),
           previousSessionId: submission.versionOfId,
-          garmentPhotos: submission.garmentPhotos.map(({ file, path }) => ({
-            file,
-            path,
-          })),
-          stylePhotos: submission.stylePhotos.map(({ file, path }) => ({
-            file,
-            path,
-          })),
+          garmentPhotos: submission.garmentPhotos.map(
+            ({ file, path, galleryItemId }) => ({
+              file,
+              path,
+              galleryItemId,
+            }),
+          ),
+          stylePhotos: submission.stylePhotos.map(
+            ({ file, path, galleryItemId }) => ({
+              file,
+              path,
+              galleryItemId,
+            }),
+          ),
         });
         measurementEntryId = savedMeasurement.id;
         savedGarmentPhotos = savedMeasurement.garmentPhotos.map(
           (photo, index) => ({
             ...photo,
             url: submission.garmentPhotos[index].url,
+            galleryItemId: submission.garmentPhotos[index].galleryItemId,
           }),
         );
         savedStylePhotos = savedMeasurement.stylePhotos.map((photo, index) => ({
           ...photo,
           url: submission.stylePhotos[index].url,
+          galleryItemId: submission.stylePhotos[index].galleryItemId,
         }));
       } catch (error) {
         openNotice(
@@ -4878,6 +4958,40 @@ function App() {
       measurementCategories.find((category) => category.id === entry.categoryId)
         ?.name ?? "Garment";
     const isLatestVersion = !supersededMeasurementIds.has(entry.id);
+    const renderPhoto = (
+      photo: MeasurementImage,
+      kind: "garment" | "style",
+      index: number,
+    ) => {
+      const galleryRecord = clothRecords.find(
+        (record) => record.id === photo.galleryItemId,
+      );
+      const photoLabel = galleryRecord
+        ? `${galleryRecord.kind === "fabric" ? "fabric" : "style"} ${galleryRecord.name}`
+        : kind === "style"
+          ? `style reference ${index + 1}`
+          : `garment photo ${index + 1}`;
+      return (
+        <button
+          className="measurement-entry-photo"
+          key={`${kind}-${index}`}
+          type="button"
+          aria-label={`View ${photoLabel} for ${entry.customer}`}
+          onClick={() => setSelectedMeasurementPhoto({ entry, photo, kind })}
+        >
+          <img src={photo.url} alt="" loading="lazy" />
+          <span>
+            {galleryRecord
+              ? galleryRecord.kind === "fabric"
+                ? "Fabric"
+                : "Style"
+              : kind === "style"
+                ? "Style reference"
+                : "Garment photo"}
+          </span>
+        </button>
+      );
+    };
     return (
       <article className="measurement-entry-card" key={entry.id}>
         <div className="measurement-entry-heading">
@@ -4912,22 +5026,12 @@ function App() {
         {((entry.garmentPhotos?.length ?? 0) > 0 ||
           (entry.stylePhotos?.length ?? 0) > 0) && (
           <div className="measurement-entry-photos">
-            {entry.garmentPhotos?.map((photo, index) => (
-              <img
-                key={`garment-${index}`}
-                src={photo.url}
-                alt={`Garment photo ${index + 1}`}
-                loading="lazy"
-              />
-            ))}
-            {entry.stylePhotos?.map((photo, index) => (
-              <img
-                key={`style-${index}`}
-                src={photo.url}
-                alt={`Style reference ${index + 1}`}
-                loading="lazy"
-              />
-            ))}
+            {entry.garmentPhotos?.map((photo, index) =>
+              renderPhoto(photo, "garment", index),
+            )}
+            {entry.stylePhotos?.map((photo, index) =>
+              renderPhoto(photo, "style", index),
+            )}
           </div>
         )}
         <div className="measurement-entry-actions">
@@ -5421,11 +5525,8 @@ function App() {
             )}
             <button
               className="icon-button notification-button"
-              aria-label={
-                notificationCount
-                  ? `Notifications (${notificationCount} updates)`
-                  : "Notifications"
-              }
+              aria-label={notificationButtonLabel}
+              title={notificationButtonLabel}
               type="button"
               onClick={() => setActivePage("Notifications")}
             >
@@ -6651,6 +6752,62 @@ function App() {
                             "No additional details have been added."}
                         </p>
                       </div>
+                      <section
+                        className="customer-gallery-history"
+                        aria-labelledby="cloth-customer-history-title"
+                      >
+                        <div className="customer-gallery-history-heading">
+                          <h3 id="cloth-customer-history-title">
+                            Customer history
+                          </h3>
+                          <span>{selectedGalleryItemHistory.length}</span>
+                        </div>
+                        {selectedGalleryItemHistory.length ? (
+                          <div className="customer-gallery-history-list">
+                            {selectedGalleryItemHistory.map((entry) => {
+                              const customer = customerRecords.find(
+                                (record) =>
+                                  (record.dbId ?? record.id) ===
+                                  entry.customerId,
+                              );
+                              return (
+                                <article
+                                  className="customer-gallery-history-item"
+                                  key={entry.id}
+                                >
+                                  <div>
+                                    <strong>
+                                      {customer?.name ??
+                                        "Customer record unavailable"}
+                                    </strong>
+                                    <span>
+                                      {entry.itemKind === "fabric"
+                                        ? "Fabric"
+                                        : "Cloth style"}{" "}
+                                      · {entry.category}
+                                    </span>
+                                    <small>Saved to customer history</small>
+                                  </div>
+                                  <time dateTime={entry.savedAt}>
+                                    {new Date(
+                                      entry.savedAt,
+                                    ).toLocaleDateString("en-US", {
+                                      month: "short",
+                                      day: "numeric",
+                                      year: "numeric",
+                                    })}
+                                  </time>
+                                </article>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="customer-gallery-history-empty">
+                            No customers have been linked to this item yet. Use
+                            “For Customer” to add it to a customer’s history.
+                          </p>
+                        )}
+                      </section>
                       <div className="modal-actions">
                         <AsyncActionButton
                           className="secondary-button cloth-delete-button"
@@ -9303,6 +9460,140 @@ function App() {
                 </section>
               </div>
             )}
+            {selectedMeasurementPhoto && (
+              <div
+                className="modal-backdrop"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget)
+                    setSelectedMeasurementPhoto(null);
+                }}
+              >
+                <section
+                  className="order-modal measurement-modal measurement-photo-detail-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="measurement-photo-detail-title"
+                >
+                  <div className="modal-heading">
+                    <div>
+                      <span className="modal-kicker">
+                        {selectedMeasurementPhotoGalleryRecord
+                          ? selectedMeasurementPhotoGalleryRecord.kind ===
+                            "fabric"
+                            ? "FABRIC DETAILS"
+                            : "STYLE DETAILS"
+                          : selectedMeasurementPhoto.kind === "style"
+                            ? "STYLE REFERENCE"
+                            : "GARMENT PHOTO"}
+                      </span>
+                      <h2 id="measurement-photo-detail-title">
+                        {selectedMeasurementPhotoGalleryRecord?.name ??
+                          (selectedMeasurementPhoto.kind === "style"
+                            ? "Style reference"
+                            : "Garment photo")}
+                      </h2>
+                    </div>
+                    <button
+                      className="icon-button"
+                      aria-label="Close photo details"
+                      type="button"
+                      onClick={() => setSelectedMeasurementPhoto(null)}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                  <div className="measurement-photo-detail-layout">
+                    <img
+                      className="measurement-photo-detail-image"
+                      src={selectedMeasurementPhoto.photo.url}
+                      alt={
+                        selectedMeasurementPhotoGalleryRecord?.name ??
+                        (selectedMeasurementPhoto.kind === "style"
+                          ? "Customer style reference"
+                          : "Customer garment photo")
+                      }
+                    />
+                    <div className="measurement-photo-detail-copy">
+                      {selectedMeasurementPhotoGalleryRecord ? (
+                        <section>
+                          <h3>
+                            {selectedMeasurementPhotoGalleryRecord.kind ===
+                            "fabric"
+                              ? "Fabric details"
+                              : "Style details"}
+                          </h3>
+                          <dl>
+                            <div>
+                              <dt>Category</dt>
+                              <dd>
+                                {selectedMeasurementPhotoGalleryRecord.category}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Colors / design features</dt>
+                              <dd>
+                                {selectedMeasurementPhotoGalleryRecord.color}
+                              </dd>
+                            </div>
+                          </dl>
+                          <p>
+                            {selectedMeasurementPhotoGalleryRecord.details ||
+                              "No additional details have been added."}
+                          </p>
+                        </section>
+                      ) : (
+                        <section>
+                          <h3>Gallery details</h3>
+                          <p>
+                            This photo is not linked to a saved fabric or style
+                            in the Cloth Gallery.
+                          </p>
+                        </section>
+                      )}
+                      <section>
+                        <h3>Measurement details</h3>
+                        <dl>
+                          <div>
+                            <dt>Customer</dt>
+                            <dd>{selectedMeasurementPhoto.entry.customer}</dd>
+                          </div>
+                          <div>
+                            <dt>Garment</dt>
+                            <dd>
+                              {measurementCategories.find(
+                                (category) =>
+                                  category.id ===
+                                  selectedMeasurementPhoto.entry.categoryId,
+                              )?.name ?? "Garment"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Date</dt>
+                            <dd>{selectedMeasurementPhoto.entry.date}</dd>
+                          </div>
+                        </dl>
+                        <dl className="measurement-photo-values">
+                          {selectedMeasurementPhoto.entry.fields.map(
+                            (field) => (
+                              <div key={field.name}>
+                                <dt>{field.name}</dt>
+                                <dd>
+                                  {field.value}{" "}
+                                  {selectedMeasurementPhoto.entry.unit ===
+                                  "inches"
+                                    ? "in"
+                                    : "cm"}
+                                </dd>
+                              </div>
+                            ),
+                          )}
+                        </dl>
+                      </section>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            )}
           </section>
         ) : activePage === "Customers" ? (
           <>
@@ -9874,10 +10165,57 @@ function App() {
                               <h3 id="customer-garments-title">
                                 Garments & measurements
                               </h3>
-                              <span>{selectedCustomerGarments.length}</span>
+                              <span>
+                                {selectedCustomerGarments.length +
+                                  selectedCustomerMeasurements.length}
+                              </span>
                             </div>
-                            {selectedCustomerGarments.length ? (
+                            {selectedCustomerGarments.length ||
+                            selectedCustomerMeasurements.length ? (
                               <div className="customer-garment-list">
+                                {selectedCustomerMeasurements.map((entry) => {
+                                  const categoryName =
+                                    measurementCategories.find(
+                                      (category) =>
+                                        category.id === entry.categoryId,
+                                    )?.name ?? "Garment";
+                                  const isLatestVersion =
+                                    !supersededMeasurementIds.has(entry.id);
+                                  return (
+                                    <article
+                                      className="customer-garment-card"
+                                      key={`measurement-${entry.id}`}
+                                    >
+                                      <div className="customer-garment-card-heading">
+                                        <span
+                                          className="customer-garment-placeholder"
+                                          aria-hidden="true"
+                                        >
+                                          <Shirt size={20} />
+                                        </span>
+                                        <div>
+                                          <strong>{categoryName}</strong>
+                                          <span>
+                                            {`Version ${measurementVersionNumber(entry)}${isLatestVersion ? " · Latest" : ""} · ${entry.date}`}
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <dl className="customer-garment-measurement-list">
+                                        {entry.fields.map((field) => (
+                                          <div key={field.name}>
+                                            <dt>{field.name}</dt>
+                                            <dd>
+                                              {field.value}{" "}
+                                              {entry.unit === "inches"
+                                                ? "in"
+                                                : "cm"}
+                                            </dd>
+                                          </div>
+                                        ))}
+                                      </dl>
+                                    </article>
+                                  );
+                                })}
                                 {selectedCustomerGarments.map((garment) => {
                                   const styleRecord = clothRecords.find(
                                     (record) =>
@@ -10263,7 +10601,7 @@ function App() {
                 <button
                   className="text-link"
                   type="button"
-                  onClick={() => setActivePage("Orders")}
+                  onClick={() => openDashboardOrders()}
                 >
                   View all orders
                 </button>
@@ -10318,14 +10656,12 @@ function App() {
                         onFocus={() => setActiveStatusChart(status.label)}
                         onBlur={() => setActiveStatusChart(null)}
                         onClick={() => {
-                          setOrderStatusFilter(status.label);
-                          setActivePage("Orders");
+                          openDashboardOrders(status.label);
                         }}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
-                            setOrderStatusFilter(status.label);
-                            setActivePage("Orders");
+                            openDashboardOrders(status.label);
                           }
                         }}
                       >
@@ -10359,8 +10695,7 @@ function App() {
                           className="status-legend-item"
                           type="button"
                           onClick={() => {
-                            setOrderStatusFilter(status.label);
-                            setActivePage("Orders");
+                            openDashboardOrders(status.label);
                           }}
                         >
                           <span className={`legend-dot ${status.color}`} />
@@ -10452,6 +10787,16 @@ function App() {
                           .map((part) => part[0])
                           .slice(0, 2)
                           .join("")}
+                        {customer.photo &&
+                          customer.photo !== defaultCustomerPortrait && (
+                            <img
+                              src={portraitUrl(customer.photo)}
+                              alt=""
+                              onError={(event) => {
+                                event.currentTarget.style.display = "none";
+                              }}
+                            />
+                          )}
                       </span>
                       <span className="person-copy">
                         <strong>{customer.name}</strong>
@@ -10784,7 +11129,9 @@ function App() {
                       <button
                         type="button"
                         key={record.id}
-                        onClick={() => selectGalleryPhoto(record.photo ?? "")}
+                        onClick={() =>
+                          selectGalleryPhoto(record.photo ?? "", record.id)
+                        }
                       >
                         <img src={record.photo} alt="" />
                         <span>{record.name}</span>

@@ -138,6 +138,8 @@ create table public.measurement_sessions (
         check (cardinality(garment_photo_paths) <= 2),
     style_photo_paths text[] not null default '{}'
         check (cardinality(style_photo_paths) <= 3),
+    garment_gallery_item_ids text[] not null default '{}',
+    style_gallery_item_ids text[] not null default '{}',
     measurement_date date not null default current_date,
     notes text,
     created_at timestamptz not null default now()

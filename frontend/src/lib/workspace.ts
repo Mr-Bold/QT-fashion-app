@@ -69,8 +69,8 @@ export type WorkspaceMeasurement = {
   unit: 'inches' | 'cm'
   fields: Array<{ name: string; value: string }>
   previousSessionId?: string
-  garmentPhotos: Array<{ url: string; path: string }>
-  stylePhotos: Array<{ url: string; path: string }>
+  garmentPhotos: Array<{ url: string; path: string; galleryItemId?: string }>
+  stylePhotos: Array<{ url: string; path: string; galleryItemId?: string }>
 }
 
 export type WorkspaceCustomerNote = {
@@ -299,7 +299,7 @@ async function loadWorkspaceFromServer(
     supabase.from('customers').select('id,customer_number,full_name,phone,whatsapp_number,email,address,gender,preferred_garment,photo_path').is('archived_at', null).order('created_at', { ascending: false }),
     supabase.from('orders').select('id,order_number,customer_id,garment_type,description,fabric_details,total_amount,delivery_date,status,quantity,unit_price,cloth_amount,discount_amount,created_at').order('created_at', { ascending: false }),
     supabase.from('payments').select('id,order_id,amount,payment_method,payment_date,status').neq('status', 'voided'),
-    supabase.from('measurement_sessions').select('id,customer_id,garment_type,measurement_date,unit,previous_session_id,garment_photo_paths,style_photo_paths').order('measurement_date', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('measurement_sessions').select('id,customer_id,garment_type,measurement_date,unit,previous_session_id,garment_photo_paths,style_photo_paths,garment_gallery_item_ids,style_gallery_item_ids').order('measurement_date', { ascending: false }).order('created_at', { ascending: false }),
     supabase.from('measurement_values').select('measurement_session_id,field_name,value'),
     supabase.from('measurement_presets').select('category_id,field_names,default_cloth_amount'),
     supabase.from('customer_notes').select('id,customer_id,content,created_by,created_at').order('created_at', { ascending: false }),
@@ -428,6 +428,12 @@ async function loadWorkspaceFromServer(
     const stylePhotoPaths = Array.isArray(session.style_photo_paths)
       ? session.style_photo_paths.filter((path): path is string => typeof path === 'string')
       : []
+    const garmentGalleryItemIds = Array.isArray(session.garment_gallery_item_ids)
+      ? session.garment_gallery_item_ids
+      : []
+    const styleGalleryItemIds = Array.isArray(session.style_gallery_item_ids)
+      ? session.style_gallery_item_ids
+      : []
     return {
       id: text(session, 'id'),
       customerId: text(session, 'customer_id'),
@@ -440,8 +446,20 @@ async function loadWorkspaceFromServer(
         name: text(value, 'field_name'),
         value: String(numeric(value, 'value')),
       })),
-      garmentPhotos: garmentPhotoPaths.map((path) => ({ path, url: getSignedPhotoUrl(path, signedPhotoUrls) })),
-      stylePhotos: stylePhotoPaths.map((path) => ({ path, url: getSignedPhotoUrl(path, signedPhotoUrls) })),
+      garmentPhotos: garmentPhotoPaths.map((path, index) => ({
+        path,
+        url: getSignedPhotoUrl(path, signedPhotoUrls),
+        ...(typeof garmentGalleryItemIds[index] === 'string'
+          ? { galleryItemId: garmentGalleryItemIds[index] }
+          : {}),
+      })),
+      stylePhotos: stylePhotoPaths.map((path, index) => ({
+        path,
+        url: getSignedPhotoUrl(path, signedPhotoUrls),
+        ...(typeof styleGalleryItemIds[index] === 'string'
+          ? { galleryItemId: styleGalleryItemIds[index] }
+          : {}),
+      })),
     }
   }))
   const measurementPresetClothAmounts = Object.fromEntries(measurementPresetRows.flatMap((row) => {
@@ -792,8 +810,8 @@ export async function createMeasurementRecord(input: {
   unit: 'inches' | 'cm'
   values: Array<{ name: string; value: number }>
   previousSessionId?: string
-  garmentPhotos: Array<{ file?: File; path?: string }>
-  stylePhotos: Array<{ file?: File; path?: string }>
+  garmentPhotos: Array<{ file?: File; path?: string; galleryItemId?: string }>
+  stylePhotos: Array<{ file?: File; path?: string; galleryItemId?: string }>
 }): Promise<{ id: string; garmentPhotos: Array<{ path: string }>; stylePhotos: Array<{ path: string }> }> {
   if (input.garmentPhotos.length > 2 || input.stylePhotos.length > 3) {
     throw new Error('A measurement can include at most 2 garment photos and 3 style references.')
@@ -828,6 +846,8 @@ export async function createMeasurementRecord(input: {
       previous_session_id: input.previousSessionId ?? null,
       garment_photo_paths: garmentPhotoPaths,
       style_photo_paths: stylePhotoPaths,
+      garment_gallery_item_ids: input.garmentPhotos.map((photo) => photo.galleryItemId ?? null),
+      style_gallery_item_ids: input.stylePhotos.map((photo) => photo.galleryItemId ?? null),
     }).select('id').single()
     if (sessionError) throw sessionError
     const { error: valuesError } = await client.from('measurement_values').insert(input.values.map(({ name, value }) => ({
