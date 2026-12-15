@@ -557,6 +557,75 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
+.video-sound-toggle {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  right: 14px;
+  min-height: 36px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  color: #fffaf5;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.video-sound-toggle span {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.video-sound-toggle:hover {
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.like-burst {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  color: #ff476f;
+  font-size: clamp(72px, 17vw, 122px);
+  line-height: 1;
+  pointer-events: none;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  animation: like-burst-pop 1.4s ease-out both;
+}
+
+@keyframes like-burst-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.25);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+  34% {
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -57%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -68%) scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .like-burst {
+    animation-duration: 0.01ms;
+  }
+}
+
 .video-play-button {
   position: absolute;
   z-index: 4;
