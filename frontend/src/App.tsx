@@ -22,7 +22,6 @@ import {
   saveClothGalleryRecord,
   type ClothGalleryRecord,
 } from "./lib/cloth-gallery";
-import ApprenticePortal from "./ApprenticePortal";
 import {
   deleteCustomerRecord,
   createCustomerNoteRecord,
@@ -30,36 +29,21 @@ import {
   createMeasurementRecord,
   createOrderRecord,
   createPaymentRecord,
-  createTaskRecord,
   loadWorkspace,
   resetShopSettingsRecord,
   saveMeasurementPresetRecord,
   saveShopSettingsRecord,
   updateCustomerRecord,
-  updateApprenticeRecordStatus,
-  updateApprenticeProfileRecord,
-  createApprenticeTrainingRecord,
-  deleteApprenticeAccount,
   deleteOwnerAccount,
-  inviteApprenticeAccount,
-  createApprenticePasswordResetLink,
-  completeApprenticePasswordSetup,
-  reviewTaskRecord,
   updateOrderRecordStatus,
-  updateTaskChecklistRecord,
-  updateTaskRecordStatus,
 } from "./lib/workspace";
 import {
   loadCachedWorkspace,
   removeCachedWorkspace,
 } from "./lib/offline-cache";
 import type {
-  WorkspaceApprenticeTrainingRecord,
   WorkspaceCustomerNote,
   WorkspacePaymentTransaction,
-  WorkspaceTask,
-  WorkspaceTaskChecklistItem,
-  WorkspaceTaskUpdate,
   WorkspaceData,
 } from "./lib/workspace";
 import {
@@ -73,13 +57,8 @@ import {
   CircleHelp,
   ClipboardList,
   CreditCard,
-  CalendarOff,
-  Clock3,
   KeyRound,
   Activity,
-  Award,
-  CalendarClock,
-  CalendarCheck2,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -92,9 +71,7 @@ import {
   Images,
   LayoutDashboard,
   List,
-  ListChecks,
   LogOut,
-  MessageSquareText,
   Pencil,
   Plus,
   RefreshCw,
@@ -117,8 +94,6 @@ const navigation = [
   { label: "Customers", icon: Users },
   { label: "Measurements", icon: Ruler },
   { label: "Orders", icon: ClipboardList },
-  { label: "Apprentices", icon: UserRound },
-  { label: "Tasks", icon: ListChecks },
   { label: "Payments", icon: CreditCard },
   { label: "Reports", icon: BarChart3 },
   { label: "Settings", icon: Settings },
@@ -277,7 +252,7 @@ type CustomerRecord = {
 };
 
 type HighlightedRecord = {
-  page: "Orders" | "Tasks" | "Payments" | "Customers";
+  page: "Orders" | "Payments" | "Customers";
   id: string;
 };
 
@@ -672,7 +647,6 @@ type ShopSettings = {
   currency: "GHS" | "USD";
   measurements: "Inches" | "Centimeters";
   notifications: {
-    dueTasks: boolean;
     paymentReceived: boolean;
     deliveryReminders: boolean;
     weeklySummary: boolean;
@@ -687,7 +661,6 @@ const defaultShopSettings: ShopSettings = {
   currency: "GHS",
   measurements: "Inches",
   notifications: {
-    dueTasks: true,
     paymentReceived: true,
     deliveryReminders: true,
     weeklySummary: false,
@@ -703,8 +676,15 @@ function getStoredShopSettings(): ShopSettings {
       ...defaultShopSettings,
       ...parsed,
       notifications: {
-        ...defaultShopSettings.notifications,
-        ...parsed.notifications,
+        paymentReceived:
+          parsed.notifications?.paymentReceived ??
+          defaultShopSettings.notifications.paymentReceived,
+        deliveryReminders:
+          parsed.notifications?.deliveryReminders ??
+          defaultShopSettings.notifications.deliveryReminders,
+        weeklySummary:
+          parsed.notifications?.weeklySummary ??
+          defaultShopSettings.notifications.weeklySummary,
       },
     };
   } catch {
@@ -727,10 +707,6 @@ type PaymentRecord = {
 const initialPayments: PaymentRecord[] = [];
 const initialPaymentTransactions: WorkspacePaymentTransaction[] = [];
 
-type TaskStatus = WorkspaceTask["status"];
-type TaskPriority = WorkspaceTask["priority"];
-type TaskRecord = WorkspaceTask;
-
 type ActivityRecord = {
   id: string;
   action: string;
@@ -746,110 +722,20 @@ function readStoredActivity(): ActivityRecord[] {
     const stored = localStorage.getItem("oti-b-activity");
     if (!stored) return [];
     const records = JSON.parse(stored) as ActivityRecord[];
-    return Array.isArray(records) ? records : [];
+    return Array.isArray(records)
+      ? records.filter((record) => {
+          const entityType = record.entityType.toLowerCase();
+          const action = record.action.toLowerCase();
+          return (
+            entityType !== "task" &&
+            entityType !== "apprentice" &&
+            !action.startsWith("task.") &&
+            !action.startsWith("apprentice.")
+          );
+        })
+      : [];
   } catch {
     return [];
-  }
-}
-
-const initialTasks: TaskRecord[] = [];
-
-const taskTemplates = [
-  {
-    name: "Garment finishing",
-    title: "Finish garment",
-    instructions:
-      "Complete finishing details and prepare the garment for a final quality check.",
-    checklist: [
-      "Trim loose threads",
-      "Check seams and hems",
-      "Press garment",
-      "Prepare for supervisor review",
-    ],
-  },
-  {
-    name: "Pattern cutting",
-    title: "Cut garment panels",
-    instructions: "Prepare the fabric and cut all pattern pieces accurately.",
-    checklist: [
-      "Confirm measurements and pattern",
-      "Lay and align fabric",
-      "Cut all marked pieces",
-      "Label pieces for sewing",
-    ],
-  },
-  {
-    name: "Fitting preparation",
-    title: "Prepare customer fitting",
-    instructions:
-      "Prepare the garment and fitting notes before the customer appointment.",
-    checklist: [
-      "Check garment against measurements",
-      "Prepare fitting notes",
-      "Pack required pins and tools",
-    ],
-  },
-  {
-    name: "Hand embroidery",
-    title: "Complete hand embroidery",
-    instructions:
-      "Complete the embroidery to the approved design and protect the finished work.",
-    checklist: [
-      "Confirm approved design",
-      "Complete embroidery",
-      "Secure threads and inspect finish",
-    ],
-  },
-];
-
-type ApprenticeStatus = "Active" | "On leave" | "Completed";
-
-type ApprenticeRecord = {
-  id: string;
-  userId?: string;
-  name: string;
-  phone: string;
-  focus: string;
-  level: string;
-  hours: number;
-  joined: string;
-  assignment: string;
-  status: ApprenticeStatus;
-  email?: string;
-  notes?: string;
-};
-
-const initialApprentices: ApprenticeRecord[] = [];
-
-type ApprenticeTrainingRecord = WorkspaceApprenticeTrainingRecord;
-
-type ApprenticeAction =
-  | "hours"
-  | "skill"
-  | "attendance"
-  | "leave"
-  | "profile"
-  | null;
-
-function getStoredApprenticeTrainingRecords(): ApprenticeTrainingRecord[] {
-  try {
-    const stored = localStorage.getItem("oti-b-apprentice-training-records");
-    if (!stored) return [];
-    const records = JSON.parse(stored) as ApprenticeTrainingRecord[];
-    return Array.isArray(records) ? records : [];
-  } catch {
-    return [];
-  }
-}
-
-function getStoredApprentices(): ApprenticeRecord[] {
-  try {
-    const stored = localStorage.getItem("oti-b-apprentices");
-    if (!stored) return initialApprentices;
-    const records = JSON.parse(stored) as ApprenticeRecord[];
-    return Array.isArray(records) ? records : initialApprentices;
-  } catch {
-    return initialApprentices;
   }
 }
 
@@ -914,14 +800,6 @@ function App() {
     workspaceLoadedUserIdRef.current = userId;
     setWorkspaceLoadedUserId(userId);
   };
-  const [passwordSetupRequired, setPasswordSetupRequired] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      (new URLSearchParams(window.location.search).has("apprentice-invite") ||
-        new URLSearchParams(window.location.search).has("password-reset")),
-  );
-  const [passwordSetupBusy, setPasswordSetupBusy] = useState(false);
-  const [passwordSetupError, setPasswordSetupError] = useState("");
   const [activePage, setActivePage] = useState("Dashboard");
   const [highlightedRecord, setHighlightedRecord] =
     useState<HighlightedRecord | null>(null);
@@ -1108,25 +986,6 @@ function App() {
     dateKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)),
   );
   const [reportEndDate, setReportEndDate] = useState(() => dateKey(new Date()));
-  const [tasks, setTasks] = useState(initialTasks);
-  const [taskUpdates, setTaskUpdates] = useState<WorkspaceTaskUpdate[]>([]);
-  const [taskSearch, setTaskSearch] = useState("");
-  const [taskStatusFilter, setTaskStatusFilter] = useState("All Statuses");
-  const [taskPriorityFilter, setTaskPriorityFilter] =
-    useState("All Priorities");
-  const [taskAssigneeFilter, setTaskAssigneeFilter] =
-    useState("All Apprentices");
-  const [taskDueFilter, setTaskDueFilter] = useState("All Due Dates");
-  const [taskView, setTaskView] = useState<"board" | "list">("board");
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [taskReviewDecision, setTaskReviewDecision] = useState<
-    "approved" | "revision_required" | null
-  >(null);
-  const [taskReviewFeedback, setTaskReviewFeedback] = useState("");
-  const [taskReviewBusy, setTaskReviewBusy] = useState(false);
-  const [taskChecklistBusy, setTaskChecklistBusy] = useState(false);
-  const [taskFormBusy, setTaskFormBusy] = useState(false);
-  const [isTaskFormOpen, setIsTaskFormOpen] = useState(false);
   const [today] = useState(() => {
     const currentDate = new Date();
     currentDate.setHours(0, 0, 0, 0);
@@ -1137,35 +996,6 @@ function App() {
   const [orderDeliveryFilter, setOrderDeliveryFilter] =
     useState("All Delivery Dates");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [taskOrderPrefill, setTaskOrderPrefill] = useState("");
-  const [taskAssigneePrefill, setTaskAssigneePrefill] = useState("");
-  const [apprentices, setApprentices] = useState(getStoredApprentices);
-  const [apprenticeTrainingRecords, setApprenticeTrainingRecords] = useState<
-    ApprenticeTrainingRecord[]
-  >(getStoredApprenticeTrainingRecords);
-  const [apprenticeSearch, setApprenticeSearch] = useState("");
-  const [apprenticeStatusFilter, setApprenticeStatusFilter] =
-    useState("All Statuses");
-  const [apprenticeFocusFilter, setApprenticeFocusFilter] =
-    useState("All Skill Areas");
-  const [apprenticeAssignmentFilter, setApprenticeAssignmentFilter] =
-    useState("All Assignments");
-  const [isApprenticeFormOpen, setIsApprenticeFormOpen] = useState(false);
-  const [selectedApprenticeId, setSelectedApprenticeId] = useState<
-    string | null
-  >(null);
-  const [apprenticeAction, setApprenticeAction] =
-    useState<ApprenticeAction>(null);
-  const [apprenticeProfileError, setApprenticeProfileError] = useState("");
-  const [apprenticeInviteBusy, setApprenticeInviteBusy] = useState(false);
-  const [apprenticeDeleteBusy, setApprenticeDeleteBusy] = useState(false);
-  const [apprenticeShareLink, setApprenticeShareLink] = useState<{
-    name: string;
-    email: string;
-    phone: string;
-    link: string;
-    kind: "invite" | "reset";
-  } | null>(null);
   const [customerRecords, setCustomerRecords] = useState(
     initialCustomerRecords,
   );
@@ -1496,37 +1326,8 @@ function App() {
   useEffect(() => {
     const realtimeClient = supabase;
     if (!realtimeClient || !authUserId || workspaceUserRole !== "owner") return;
-    let refreshTimeout: number | undefined;
-    const scheduleWorkspaceRefresh = () => {
-      window.clearTimeout(refreshTimeout);
-      refreshTimeout = window.setTimeout(
-        () => setWorkspaceReloadKey((key) => key + 1),
-        250,
-      );
-    };
     const channel = realtimeClient
-      .channel(`apprentice-workflow-${authUserId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "tasks" },
-        () => {
-          scheduleWorkspaceRefresh();
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "task_updates" },
-        () => {
-          scheduleWorkspaceRefresh();
-          void refreshActivityHistory().catch((error: unknown) =>
-            openNotice(
-              error instanceof Error
-                ? error.message
-                : "Could not refresh activity history.",
-            ),
-          );
-        },
-      )
+      .channel(`shop-activity-${authUserId}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "audit_logs" },
@@ -1542,7 +1343,6 @@ function App() {
       )
       .subscribe();
     return () => {
-      window.clearTimeout(refreshTimeout);
       void realtimeClient.removeChannel(channel);
     };
   }, [authUserId, workspaceUserRole]);
@@ -1681,10 +1481,6 @@ function App() {
     setOrders(workspace.orders);
     setPayments(workspace.payments);
     setPaymentTransactions(workspace.paymentTransactions);
-    setTasks(workspace.tasks);
-    setTaskUpdates(workspace.taskUpdates);
-    setApprentices(workspace.apprentices);
-    setApprenticeTrainingRecords(workspace.apprenticeTrainingRecords);
     setMeasurementEntries(
       workspace.measurements.map(({ previousSessionId, ...entry }) => ({
         ...entry,
@@ -1698,11 +1494,6 @@ function App() {
     setMeasurementPresetClothAmounts(workspace.measurementPresetClothAmounts);
     setWorkspaceUserRole(workspace.userRole);
     setClothGalleryLoading(workspace.userRole === "owner");
-    const accessLinkUsed =
-      typeof window !== "undefined" &&
-      (new URLSearchParams(window.location.search).has("apprentice-invite") ||
-        new URLSearchParams(window.location.search).has("password-reset"));
-    setPasswordSetupRequired(workspace.passwordSetupRequired || accessLinkUsed);
     setCustomerNotes(workspace.customerNotes);
     const loadedShopSettings = workspace.shopSettings ?? defaultShopSettings;
     setShopSettings(loadedShopSettings);
@@ -2099,181 +1890,6 @@ function App() {
   const completedOrderCount = orders.filter((order) =>
     ["Completed", "Delivered"].includes(order.status),
   ).length;
-  const taskIsOverdue = (task: TaskRecord) =>
-    Boolean(task.dueDate) &&
-    task.status !== "Done" &&
-    new Date(`${task.dueDate}T00:00:00`) < today;
-  const taskMatchesDueFilter = (task: TaskRecord) => {
-    if (taskDueFilter === "Overdue") return taskIsOverdue(task);
-    if (taskDueFilter === "Due in 7 days") {
-      if (!task.dueDate || task.status === "Done") return false;
-      const due = new Date(`${task.dueDate}T00:00:00`);
-      const weekFromToday = new Date(today);
-      weekFromToday.setDate(weekFromToday.getDate() + 7);
-      return due >= today && due <= weekFromToday;
-    }
-    if (taskDueFilter === "No due date") return !task.dueDate;
-    return true;
-  };
-  const visibleTasks = tasks.filter((task) => {
-    const searchMatches =
-      `${task.title} ${task.description ?? ""} ${task.id} ${task.assignee} ${task.orderId}`
-        .toLowerCase()
-        .includes(taskSearch.toLowerCase());
-    const statusMatches =
-      taskStatusFilter === "All Statuses" || task.status === taskStatusFilter;
-    const priorityMatches =
-      taskPriorityFilter === "All Priorities" ||
-      task.priority === taskPriorityFilter;
-    const apprenticeMatches =
-      taskAssigneeFilter === "All Apprentices" ||
-      task.assigneeId === taskAssigneeFilter ||
-      task.assignee === taskAssigneeFilter;
-    return (
-      searchMatches &&
-      statusMatches &&
-      priorityMatches &&
-      apprenticeMatches &&
-      taskMatchesDueFilter(task)
-    );
-  });
-  const taskStatusColumns: TaskStatus[] = [
-    "To do",
-    "Accepted",
-    "In progress",
-    "Review",
-    "Revision requested",
-    "Done",
-  ];
-  const selectedTask = tasks.find((task) => task.id === selectedTaskId);
-  const taskTimeline = (task: TaskRecord) =>
-    taskUpdates
-      .filter((update) => update.taskId === (task.dbId ?? task.id))
-      .sort(
-        (first, second) =>
-          new Date(second.createdAt).getTime() -
-          new Date(first.createdAt).getTime(),
-      );
-  const todoTaskCount = tasks.filter((task) => task.status === "To do").length;
-  const inProgressTaskCount = tasks.filter(
-    (task) => task.status === "In progress",
-  ).length;
-  const reviewTaskCount = tasks.filter(
-    (task) => task.status === "Review",
-  ).length;
-  const doneTaskCount = tasks.filter((task) => task.status === "Done").length;
-  const overdueTaskCount = tasks.filter(taskIsOverdue).length;
-  const isTaskAssignedToApprentice = (
-    task: TaskRecord,
-    apprentice: ApprenticeRecord,
-  ) =>
-    task.assigneeId && apprentice.userId
-      ? task.assigneeId === apprentice.userId
-      : task.assignee === apprentice.name;
-  const currentTaskForApprentice = (apprentice: ApprenticeRecord) =>
-    tasks.find(
-      (task) =>
-        isTaskAssignedToApprentice(task, apprentice) && task.status !== "Done",
-    );
-  const visibleApprentices = apprentices.filter((apprentice) => {
-    const searchMatches =
-      `${apprentice.name} ${apprentice.id} ${apprentice.focus} ${currentTaskForApprentice(apprentice)?.title ?? apprentice.assignment}`
-        .toLowerCase()
-        .includes(apprenticeSearch.toLowerCase());
-    const statusMatches =
-      apprenticeStatusFilter === "All Statuses" ||
-      apprentice.status === apprenticeStatusFilter;
-    const focusMatches =
-      apprenticeFocusFilter === "All Skill Areas" ||
-      apprentice.focus === apprenticeFocusFilter;
-    const apprenticeTasks = tasks.filter(
-      (task) =>
-        isTaskAssignedToApprentice(task, apprentice) && task.status !== "Done",
-    );
-    const assignmentMatches =
-      apprenticeAssignmentFilter === "All Assignments" ||
-      (apprenticeAssignmentFilter === "Assigned" &&
-        apprenticeTasks.length > 0) ||
-      (apprenticeAssignmentFilter === "Unassigned" &&
-        apprenticeTasks.length === 0);
-    return searchMatches && statusMatches && focusMatches && assignmentMatches;
-  });
-  const activeApprenticeCount = apprentices.filter(
-    (apprentice) => apprentice.status === "Active",
-  ).length;
-  const currentWeekStart = new Date();
-  currentWeekStart.setHours(0, 0, 0, 0);
-  currentWeekStart.setDate(
-    currentWeekStart.getDate() - ((currentWeekStart.getDay() + 6) % 7),
-  );
-  const currentWeekStartKey = dateKey(currentWeekStart);
-  const currentWeekTrainingRecords = apprenticeTrainingRecords.filter(
-    (record) => record.kind === "hours" && record.date >= currentWeekStartKey,
-  );
-  const weeklyTrainingHours = currentWeekTrainingRecords.reduce(
-    (total, record) => total + (record.hours ?? 0),
-    0,
-  );
-  const apprenticeHoursThisWeek = (apprentice: ApprenticeRecord) =>
-    apprenticeTrainingRecords
-      .filter(
-        (record) =>
-          record.apprenticeId === (apprentice.userId ?? apprentice.id) &&
-          record.kind === "hours" &&
-          record.date >= currentWeekStartKey,
-      )
-      .reduce((total, record) => total + (record.hours ?? 0), 0);
-  const onLeaveApprenticeCount = apprentices.filter(
-    (apprentice) => apprentice.status === "On leave",
-  ).length;
-  const activeApprenticeTaskCount = tasks.filter(
-    (task) =>
-      task.status !== "Done" &&
-      apprentices.some((apprentice) =>
-        isTaskAssignedToApprentice(task, apprentice),
-      ),
-  ).length;
-  const overdueApprenticeTaskCount = tasks.filter(
-    (task) =>
-      task.status !== "Done" &&
-      apprentices.some((apprentice) =>
-        isTaskAssignedToApprentice(task, apprentice),
-      ) &&
-      new Date(`${task.dueDate}T00:00:00`) < today,
-  ).length;
-  const recentApprenticeRecordCount = apprenticeTrainingRecords.filter(
-    (record) =>
-      record.date >= dateKey(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)),
-  ).length;
-  const apprenticeFocusAreas = [
-    ...new Set(
-      apprentices.map((apprentice) => apprentice.focus).filter(Boolean),
-    ),
-  ];
-  const selectedApprentice = apprentices.find(
-    (apprentice) => apprentice.id === selectedApprenticeId,
-  );
-  const selectedApprenticeKey =
-    selectedApprentice?.userId ?? selectedApprentice?.id;
-  const selectedApprenticeRecords = selectedApprentice
-    ? apprenticeTrainingRecords
-        .filter(
-          (record) =>
-            record.apprenticeId === selectedApprenticeKey ||
-            record.apprenticeId === selectedApprentice.id,
-        )
-        .sort((left, right) => right.date.localeCompare(left.date))
-    : [];
-  const selectedApprenticeTasks = selectedApprentice
-    ? tasks
-        .filter((task) => isTaskAssignedToApprentice(task, selectedApprentice))
-        .sort((left, right) => left.dueDate.localeCompare(right.dueDate))
-    : [];
-  const selectedApprenticeHoursThisWeek = selectedApprenticeRecords
-    .filter(
-      (record) => record.kind === "hours" && record.date >= currentWeekStartKey,
-    )
-    .reduce((total, record) => total + (record.hours ?? 0), 0);
   const filteredCustomers = customerRecords.filter((customer) => {
     const queryMatches = `${customer.name} ${customer.phone} ${customer.id}`
       .toLowerCase()
@@ -2384,20 +2000,6 @@ function App() {
               title: `${order.customer} · ${order.item}`,
               detail: `Delivery · ${order.status}`,
               kind: "order" as const,
-            },
-          ]
-        : [];
-    }),
-    ...tasks.flatMap((task) => {
-      const date = parseCalendarDate(task.dueDate);
-      return date
-        ? [
-            {
-              id: task.id,
-              date: dateKey(date),
-              title: task.title,
-              detail: `Task · ${task.assignee} · ${task.status}`,
-              kind: "task" as const,
             },
           ]
         : [];
@@ -2670,33 +2272,6 @@ function App() {
     0,
   );
   const operationalNotifications = [
-    ...(shopSettings.notifications.dueTasks
-      ? tasks
-          .filter((task) => task.status !== "Done")
-          .flatMap((task) => {
-            const dueDate = parseCalendarDate(task.dueDate);
-            if (!dueDate) return [];
-            const daysUntilDue = Math.round(
-              (dueDate.getTime() - today.getTime()) / 86400000,
-            );
-            if (daysUntilDue > 7) return [];
-            return [
-              {
-                id: `task-${task.id}`,
-                title:
-                  daysUntilDue < 0
-                    ? "Task overdue"
-                    : daysUntilDue === 0
-                      ? "Task due today"
-                      : "Task due soon",
-                message: `${task.title} · ${task.assignee}${task.orderId ? ` · ${task.orderId}` : ""}`,
-                date: task.dueDate,
-                kind: "task" as const,
-                targetId: task.id,
-              },
-            ];
-          })
-      : []),
     ...(shopSettings.notifications.deliveryReminders
       ? orders
           .filter((order) => order.status !== "Delivered")
@@ -2762,7 +2337,7 @@ function App() {
           {
             id: `weekly-summary-${weeklySummaryStartKey}`,
             title: "Weekly shop summary",
-            message: `${weeklyOrderCount} ${weeklyOrderCount === 1 ? "order" : "orders"} · ${shopSettings.currency === "GHS" ? "GH₵" : "$"} ${weeklyPaymentTotal.toLocaleString("en-US")} collected · ${tasks.filter((task) => task.status !== "Done").length} open tasks`,
+            message: `${weeklyOrderCount} ${weeklyOrderCount === 1 ? "order" : "orders"} · ${shopSettings.currency === "GHS" ? "GH₵" : "$"} ${weeklyPaymentTotal.toLocaleString("en-US")} collected`,
             date: `Week of ${weeklySummaryStart.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`,
             kind: "report" as const,
           },
@@ -2776,13 +2351,6 @@ function App() {
       "order.created": "Created an order",
       "order.status_changed": "Updated order status",
       "payment.recorded": "Recorded a payment",
-      "task.created": "Created a task",
-      "task.status_changed": "Updated task status",
-      "apprentice.created": "Added an apprentice",
-      "apprentice.status_changed": "Updated apprentice status",
-      "apprentice.invited": "Invited an apprentice to the portal",
-      "apprentice.access_reset": "Created an apprentice password reset link",
-      "apprentice.password_updated": "Apprentice updated their password",
       "customer.created": "Added a customer",
       "customer.updated": "Updated a customer",
       "customer.deleted": "Deleted a customer and their history",
@@ -2882,12 +2450,6 @@ function App() {
       setOrderSearch("");
       setOrderStatusFilter("All Statuses");
       setOrderDeliveryFilter("All Delivery Dates");
-    } else if (page === "Tasks") {
-      setTaskSearch("");
-      setTaskStatusFilter("All Statuses");
-      setTaskPriorityFilter("All Priorities");
-      setTaskAssigneeFilter("All Apprentices");
-      setTaskDueFilter("All Due Dates");
     } else if (page === "Payments") {
       setPaymentSearch("");
       setPaymentStatusFilter("All Statuses");
@@ -2914,19 +2476,14 @@ function App() {
   }
 
   function openNotificationRecord(item: {
-    kind: "order" | "task" | "payment" | "report";
+    kind: "order" | "payment" | "report";
     targetId?: string;
   }) {
     if (item.kind === "report") {
       setActivePage("Reports");
       return;
     }
-    const page =
-      item.kind === "order"
-        ? "Orders"
-        : item.kind === "payment"
-          ? "Payments"
-          : "Tasks";
+    const page = item.kind === "order" ? "Orders" : "Payments";
     if (item.targetId) openRecord(page, item.targetId);
     else setActivePage(page);
   }
@@ -3420,739 +2977,6 @@ function App() {
     );
   }
 
-  async function updateTaskStatus(
-    taskId: string,
-    status: TaskStatus,
-    comment = "",
-  ) {
-    const task = tasks.find((record) => record.id === taskId);
-    if (!task) return;
-    if (isSupabaseConfigured) {
-      if (!task.dbId) {
-        openNotice(
-          "This task is not linked to a database record. Refresh and try again.",
-        );
-        return;
-      }
-      try {
-        await updateTaskRecordStatus(task.dbId, status, task.status, comment);
-      } catch (error) {
-        openNotice(
-          error instanceof Error
-            ? error.message
-            : "Could not update the task status.",
-        );
-        return;
-      }
-    }
-    setTasks((current) =>
-      current.map((task) => (task.id === taskId ? { ...task, status } : task)),
-    );
-    if (task.status !== status) {
-      if (!isSupabaseConfigured) {
-        const update: WorkspaceTaskUpdate = {
-          id: `local-${Date.now()}`,
-          taskId: task.dbId ?? task.id,
-          updatedBy: "",
-          actor: "Shop owner",
-          previousStatus: task.status,
-          newStatus: status,
-          comment,
-          createdAt: new Date().toISOString(),
-        };
-        setTaskUpdates((current) => [update, ...current]);
-        void recordActivity(
-          "task.status_changed",
-          "task",
-          `${task.title}: ${task.status} → ${status}${comment ? ` · ${comment}` : ""}`,
-          task.dbId,
-        );
-      }
-    }
-  }
-
-  async function completeTaskReview() {
-    if (!selectedTask || !taskReviewDecision) return;
-    const feedback = taskReviewFeedback.trim();
-    if (taskReviewDecision === "revision_required" && !feedback) {
-      openNotice("Add feedback so the apprentice knows what to revise.");
-      return;
-    }
-    setTaskReviewBusy(true);
-    const nextStatus: TaskStatus =
-      taskReviewDecision === "approved" ? "Done" : "Revision requested";
-    try {
-      if (isSupabaseConfigured) {
-        if (!selectedTask.dbId)
-          throw new Error(
-            "This task is not linked to a saved record. Refresh and try again.",
-          );
-        await reviewTaskRecord(selectedTask.dbId, taskReviewDecision, feedback);
-        await syncWorkspace();
-      } else {
-        setTasks((current) =>
-          current.map((task) =>
-            task.id === selectedTask.id
-              ? { ...task, status: nextStatus }
-              : task,
-          ),
-        );
-        setTaskUpdates((current) => [
-          {
-            id: `local-${Date.now()}`,
-            taskId: selectedTask.dbId ?? selectedTask.id,
-            updatedBy: "",
-            actor: "Shop owner",
-            previousStatus: selectedTask.status,
-            newStatus: nextStatus,
-            comment:
-              feedback ||
-              (taskReviewDecision === "approved" ? "Work approved." : ""),
-            createdAt: new Date().toISOString(),
-          },
-          ...current,
-        ]);
-        void recordActivity(
-          "task.status_changed",
-          "task",
-          `${selectedTask.title}: ${selectedTask.status} → ${nextStatus}${feedback ? ` · ${feedback}` : ""}`,
-          selectedTask.dbId,
-        );
-      }
-      setTaskReviewDecision(null);
-      setTaskReviewFeedback("");
-      openNotice(
-        taskReviewDecision === "approved"
-          ? "Task approved"
-          : "Revision requested",
-      );
-    } catch (error) {
-      openNotice(
-        error instanceof Error
-          ? error.message
-          : "Could not save the task review.",
-      );
-    } finally {
-      setTaskReviewBusy(false);
-    }
-  }
-
-  async function updateTaskChecklist(
-    task: TaskRecord,
-    itemId: string,
-    completed: boolean,
-  ) {
-    if (taskChecklistBusy) return;
-    const checklist = task.checklist.map((item) =>
-      item.id === itemId ? { ...item, completed } : item,
-    );
-    setTaskChecklistBusy(true);
-    try {
-      if (isSupabaseConfigured) {
-        if (!task.dbId)
-          throw new Error(
-            "This task is not linked to a saved record. Refresh and try again.",
-          );
-        await updateTaskChecklistRecord(task.dbId, checklist);
-        await syncWorkspace();
-      } else {
-        const item = checklist.find((entry) => entry.id === itemId);
-        setTasks((current) =>
-          current.map((entry) =>
-            entry.id === task.id ? { ...entry, checklist } : entry,
-          ),
-        );
-        if (item) {
-          setTaskUpdates((current) => [
-            {
-              id: `local-${Date.now()}`,
-              taskId: task.dbId ?? task.id,
-              updatedBy: "",
-              actor: "Shop owner",
-              previousStatus: task.status,
-              newStatus: task.status,
-              comment: `${item.completed ? "Completed" : "Reopened"} checklist item: ${item.label}`,
-              createdAt: new Date().toISOString(),
-            },
-            ...current,
-          ]);
-        }
-      }
-    } catch (error) {
-      openNotice(
-        error instanceof Error
-          ? error.message
-          : "Could not update the task checklist.",
-      );
-    } finally {
-      setTaskChecklistBusy(false);
-    }
-  }
-
-  async function updateApprenticeTask(
-    task: TaskRecord,
-    status: TaskStatus,
-    comment: string,
-  ) {
-    if (!task.dbId)
-      throw new Error(
-        "This task is not linked to a saved record. Refresh and try again.",
-      );
-    await updateTaskRecordStatus(task.dbId, status, task.status, comment);
-    await syncWorkspace();
-  }
-
-  async function addTask(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const checklistLabels = String(formData.get("checklist") ?? "")
-      .split(/\r?\n/)
-      .map((label) => label.trim())
-      .filter(Boolean);
-    if (checklistLabels.length > 20) {
-      openNotice("A task checklist can contain up to 20 items.");
-      return;
-    }
-    if (checklistLabels.some((label) => label.length > 120)) {
-      openNotice("Checklist items must be 120 characters or fewer.");
-      return;
-    }
-    const checklist = checklistLabels.map((label) => ({
-      id: crypto.randomUUID(),
-      label,
-      completed: false,
-    }));
-    const assigneeValue = String(formData.get("assignee"));
-    const assignee = apprentices.find(
-      (apprentice) =>
-        (isSupabaseConfigured ? apprentice.userId : apprentice.name) ===
-        assigneeValue,
-    );
-    const orderValue = String(formData.get("orderId"));
-    const relatedOrder = orders.find((order) => order.id === orderValue);
-    const newTask: TaskRecord = {
-      id: `TSK-${String(tasks.length + 1).padStart(4, "0")}`,
-      title: String(formData.get("title")).trim(),
-      description: String(formData.get("description") ?? "").trim(),
-      checklist,
-      assignee: assignee?.name ?? "Unassigned",
-      orderId: orderValue,
-      dueDate: String(formData.get("dueDate")),
-      priority: String(formData.get("priority")) as TaskPriority,
-      status: "To do",
-    };
-    setTaskFormBusy(true);
-    if (isSupabaseConfigured) {
-      if (!assignee?.userId) {
-        openNotice(
-          "Select a registered apprentice before assigning this task.",
-        );
-        setTaskFormBusy(false);
-        return;
-      }
-      try {
-        const dbId = await createTaskRecord({
-          title: newTask.title,
-          description: newTask.description,
-          checklist,
-          assigneeId: assignee.userId,
-          orderId: relatedOrder?.dbId ?? null,
-          dueDate: newTask.dueDate,
-          priority: newTask.priority,
-        });
-        newTask.dbId = dbId;
-        newTask.id = `TSK-${dbId.slice(0, 8)}`;
-        newTask.assigneeId = assignee.userId;
-        newTask.orderId = relatedOrder?.id ?? "";
-      } catch (error) {
-        openNotice(
-          error instanceof Error ? error.message : "Could not save the task.",
-        );
-        setTaskFormBusy(false);
-        return;
-      }
-    }
-    setTaskFormBusy(false);
-    setTasks((current) => [newTask, ...current]);
-    if (!isSupabaseConfigured)
-      void recordActivity(
-        "task.created",
-        "task",
-        `${newTask.title} · ${newTask.assignee}`,
-        newTask.dbId,
-      );
-    setTaskSearch("");
-    setTaskStatusFilter("All Statuses");
-    setTaskPriorityFilter("All Priorities");
-    setTaskOrderPrefill("");
-    setTaskAssigneePrefill("");
-    setIsTaskFormOpen(false);
-    setNotice("Task added");
-    window.setTimeout(() => setNotice(""), 3000);
-  }
-
-  async function addApprentice(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    if (isSupabaseConfigured) {
-      const fullName = String(formData.get("name") ?? "").trim();
-      const email = String(formData.get("email") ?? "")
-        .trim()
-        .toLowerCase();
-      const phone = String(formData.get("phone") ?? "").trim();
-      const focus = String(formData.get("focus"));
-      const level = String(formData.get("level"));
-      const startDate = String(formData.get("startDate") ?? "");
-      setApprenticeInviteBusy(true);
-      try {
-        const invitation = await inviteApprenticeAccount({
-          fullName,
-          email,
-          phone,
-          specialization: focus,
-          skillLevel: level,
-          startDate,
-        });
-        setApprentices((current) => [
-          {
-            id: `APP-${invitation.userId.slice(0, 8)}`,
-            userId: invitation.userId,
-            name: invitation.fullName,
-            email: invitation.email,
-            phone: invitation.phone,
-            focus,
-            level,
-            hours: 0,
-            joined: new Date(`${startDate}T12:00:00`).toLocaleDateString(
-              "en-GB",
-              { day: "2-digit", month: "short", year: "numeric" },
-            ),
-            assignment: "Not assigned",
-            status: "Active",
-            notes: "",
-          },
-          ...current,
-        ]);
-        setApprenticeShareLink({
-          name: invitation.fullName,
-          email: invitation.email,
-          phone: invitation.phone,
-          link: invitation.actionLink,
-          kind: "invite",
-        });
-      } catch (error) {
-        openNotice(
-          error instanceof Error
-            ? error.message
-            : "Could not save the apprentice profile.",
-        );
-        return;
-      } finally {
-        setApprenticeInviteBusy(false);
-      }
-      setApprenticeSearch("");
-      setApprenticeStatusFilter("All Statuses");
-      setIsApprenticeFormOpen(false);
-      openNotice("Apprentice account created. Share the secure setup link.");
-      return;
-    }
-
-    const newApprentice: ApprenticeRecord = {
-      id: `APP-${String(21 + apprentices.length).padStart(5, "0")}`,
-      name: String(formData.get("name")).trim(),
-      phone: String(formData.get("phone")).trim(),
-      focus: String(formData.get("focus")),
-      level: String(formData.get("level")),
-      hours: 0,
-      joined: new Date(
-        `${String(formData.get("startDate"))}T12:00:00`,
-      ).toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
-      assignment: "Not assigned",
-      status: "Active",
-      notes: "",
-    };
-    const nextApprentices = [newApprentice, ...apprentices];
-    try {
-      localStorage.setItem(
-        "oti-b-apprentices",
-        JSON.stringify(nextApprentices),
-      );
-    } catch {
-      openNotice(
-        "Could not save the apprentice profile. Your browser storage may be full.",
-      );
-      return;
-    }
-    setApprentices(nextApprentices);
-    void recordActivity("apprentice.created", "apprentice", newApprentice.name);
-    setApprenticeSearch("");
-    setApprenticeStatusFilter("All Statuses");
-    setIsApprenticeFormOpen(false);
-    setNotice("Apprentice added");
-    window.setTimeout(() => setNotice(""), 3000);
-  }
-
-  async function createApprenticeResetLink(apprentice: ApprenticeRecord) {
-    if (!apprentice.userId) {
-      openNotice("This apprentice does not have a portal account yet.");
-      return;
-    }
-    setApprenticeInviteBusy(true);
-    try {
-      const reset = await createApprenticePasswordResetLink(apprentice.userId);
-      setApprenticeShareLink({
-        name: apprentice.name,
-        email: reset.email,
-        phone: apprentice.phone,
-        link: reset.actionLink,
-        kind: "reset",
-      });
-      openNotice(
-        "Secure password reset link created. Share it with the apprentice.",
-      );
-    } catch (error) {
-      openNotice(
-        error instanceof Error
-          ? error.message
-          : "Could not create a password reset link.",
-      );
-    } finally {
-      setApprenticeInviteBusy(false);
-    }
-  }
-
-  async function updateApprenticeStatus(
-    apprenticeId: string,
-    status: ApprenticeStatus,
-  ): Promise<boolean> {
-    const apprentice = apprentices.find((record) => record.id === apprenticeId);
-    if (!apprentice) return false;
-    const previousStatus = apprentice.status;
-    if (previousStatus === status) return true;
-    if (isSupabaseConfigured) {
-      if (!apprentice.userId) {
-        openNotice("This apprentice is not linked to a database profile.");
-        return false;
-      }
-      try {
-        await updateApprenticeRecordStatus(apprentice.userId, status);
-      } catch (error) {
-        openNotice(
-          error instanceof Error
-            ? error.message
-            : "Could not update apprentice status.",
-        );
-        return false;
-      }
-    }
-    const nextApprentices = apprentices.map((record) =>
-      record.id === apprenticeId ? { ...record, status } : record,
-    );
-    if (!isSupabaseConfigured) {
-      try {
-        localStorage.setItem(
-          "oti-b-apprentices",
-          JSON.stringify(nextApprentices),
-        );
-      } catch {
-        openNotice(
-          "Could not save this status change. Your browser storage may be full.",
-        );
-        return false;
-      }
-    }
-    setApprentices(nextApprentices);
-    void recordActivity(
-      "apprentice.status_changed",
-      "apprentice",
-      `${apprentice.name}: ${previousStatus} → ${status}`,
-      apprentice.userId,
-    );
-    return true;
-  }
-
-  async function deleteApprentice(apprentice: ApprenticeRecord) {
-    const assignedTasks = tasks.filter((task) =>
-      isTaskAssignedToApprentice(task, apprentice),
-    );
-    const confirmed = await requestConfirmation(
-      "Permanently delete apprentice?",
-      `Permanently delete ${apprentice.name}? This also deletes their login, training records, and ${assignedTasks.length} assigned task${assignedTasks.length === 1 ? "" : "s"} with its progress history. This cannot be undone.`,
-      "Delete apprentice",
-      true,
-    );
-    if (!confirmed) return;
-
-    setApprenticeDeleteBusy(true);
-    try {
-      const nextTrainingRecords = apprenticeTrainingRecords.filter(
-        (record) =>
-          record.apprenticeId !== apprentice.userId &&
-          record.apprenticeId !== apprentice.id,
-      );
-      if (isSupabaseConfigured) {
-        if (!apprentice.userId) {
-          throw new Error("This apprentice is not linked to a database account.");
-        }
-        await deleteApprenticeAccount(apprentice.userId);
-      } else {
-        localStorage.setItem(
-          "oti-b-apprentices",
-          JSON.stringify(
-            apprentices.filter((record) => record.id !== apprentice.id),
-          ),
-        );
-        localStorage.setItem(
-          "oti-b-apprentice-training-records",
-          JSON.stringify(nextTrainingRecords),
-        );
-      }
-
-      const removedTaskIds = new Set(
-        assignedTasks.flatMap((task) =>
-          task.dbId ? [task.id, task.dbId] : [task.id],
-        ),
-      );
-      setApprenticeTrainingRecords(nextTrainingRecords);
-      setApprentices((current) =>
-        current.filter((record) => record.id !== apprentice.id),
-      );
-      setTasks((current) =>
-        current.filter((task) => !removedTaskIds.has(task.dbId ?? task.id)),
-      );
-      setTaskUpdates((current) =>
-        current.filter((update) => !removedTaskIds.has(update.taskId)),
-      );
-      setSelectedTaskId((current) =>
-        current && removedTaskIds.has(current) ? null : current,
-      );
-      setSelectedApprenticeId(null);
-      setApprenticeAction(null);
-      setApprenticeProfileError("");
-      setApprenticeShareLink((current) =>
-        current?.name === apprentice.name ? null : current,
-      );
-      openNotice(`${apprentice.name} and their assigned work were deleted.`);
-    } catch (error) {
-      openNotice(
-        error instanceof Error
-          ? error.message
-          : "Could not delete this apprentice.",
-      );
-    } finally {
-      setApprenticeDeleteBusy(false);
-    }
-  }
-
-  async function saveApprenticeTrainingRecord(
-    event: FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
-    if (
-      !selectedApprentice ||
-      !selectedApprenticeKey ||
-      !apprenticeAction ||
-      apprenticeAction === "profile"
-    )
-      return;
-    const formData = new FormData(event.currentTarget);
-    const record: ApprenticeTrainingRecord = {
-      id: crypto.randomUUID(),
-      apprenticeId: selectedApprenticeKey,
-      kind: apprenticeAction,
-      date: String(formData.get("date") ?? ""),
-      hours:
-        apprenticeAction === "hours"
-          ? Number(formData.get("hours"))
-          : undefined,
-      activity:
-        apprenticeAction === "hours"
-          ? String(formData.get("activity") ?? "").trim()
-          : undefined,
-      skillName:
-        apprenticeAction === "skill"
-          ? String(formData.get("skillName") ?? "").trim()
-          : undefined,
-      skillLevel:
-        apprenticeAction === "skill"
-          ? (String(formData.get("skillLevel")) as "Learning" | "Confident")
-          : undefined,
-      attendanceStatus:
-        apprenticeAction === "attendance"
-          ? (String(formData.get("attendanceStatus")) as
-              | "Present"
-              | "Late"
-              | "Absent")
-          : undefined,
-      leaveEndDate:
-        apprenticeAction === "leave"
-          ? String(formData.get("leaveEndDate") ?? "") || undefined
-          : undefined,
-      notes: String(formData.get("notes") ?? "").trim() || undefined,
-    };
-    if (
-      !record.date ||
-      (record.kind === "hours" &&
-        (!Number.isFinite(record.hours) ||
-          (record.hours ?? 0) <= 0 ||
-          (record.hours ?? 0) > 24)) ||
-      (record.kind === "hours" && !record.activity) ||
-      (record.kind === "skill" && !record.skillName) ||
-      (record.kind === "leave" &&
-        record.leaveEndDate &&
-        record.leaveEndDate < record.date)
-    ) {
-      setApprenticeProfileError(
-        "Enter valid details. Hours must be between 0.25 and 24, and leave end date cannot be before it starts.",
-      );
-      return;
-    }
-    if (record.hours !== undefined && record.hours < 0.25) {
-      setApprenticeProfileError("Training time must be at least 0.25 hours.");
-      return;
-    }
-    let savedRecord = record;
-    if (isSupabaseConfigured) {
-      if (!selectedApprentice.userId) {
-        setApprenticeProfileError(
-          "This apprentice is not linked to a database profile.",
-        );
-        return;
-      }
-      try {
-        savedRecord = await createApprenticeTrainingRecord({
-          ...record,
-          apprenticeId: selectedApprentice.userId,
-        });
-      } catch (error) {
-        setApprenticeProfileError(
-          error instanceof Error
-            ? error.message
-            : "Could not save the training record.",
-        );
-        return;
-      }
-    } else {
-      try {
-        localStorage.setItem(
-          "oti-b-apprentice-training-records",
-          JSON.stringify([record, ...apprenticeTrainingRecords]),
-        );
-      } catch {
-        setApprenticeProfileError(
-          "Could not save the training record. Your browser storage may be full.",
-        );
-        return;
-      }
-    }
-    setApprenticeTrainingRecords((current) => [savedRecord, ...current]);
-    if (record.kind === "leave" && selectedApprentice.status !== "On leave") {
-      if (!(await updateApprenticeStatus(selectedApprentice.id, "On leave"))) {
-        setApprenticeAction(null);
-        return;
-      }
-    } else if (
-      record.kind === "attendance" &&
-      record.attendanceStatus === "Present" &&
-      selectedApprentice.status === "On leave"
-    ) {
-      if (!(await updateApprenticeStatus(selectedApprentice.id, "Active"))) {
-        setApprenticeAction(null);
-        return;
-      }
-    }
-    setApprenticeAction(null);
-    setApprenticeProfileError("");
-    setNotice(
-      record.kind === "hours"
-        ? "Training hours logged"
-        : record.kind === "skill"
-          ? "Skill progress saved"
-          : record.kind === "leave"
-            ? "Leave recorded"
-            : "Attendance recorded",
-    );
-    window.setTimeout(() => setNotice(""), 3000);
-  }
-
-  async function saveApprenticeProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedApprentice) return;
-    const formData = new FormData(event.currentTarget);
-    const focus = String(formData.get("focus") ?? "").trim();
-    const level = String(formData.get("level") ?? "");
-    const notes = String(formData.get("notes") ?? "").trim();
-    if (!focus) {
-      setApprenticeProfileError("Enter a focus area for this apprentice.");
-      return;
-    }
-    if (isSupabaseConfigured) {
-      if (!selectedApprentice.userId) {
-        setApprenticeProfileError(
-          "This apprentice is not linked to a database profile.",
-        );
-        return;
-      }
-      try {
-        await updateApprenticeProfileRecord({
-          userId: selectedApprentice.userId,
-          specialization: focus,
-          skillLevel: level,
-          notes,
-        });
-      } catch (error) {
-        setApprenticeProfileError(
-          error instanceof Error
-            ? error.message
-            : "Could not update this apprentice profile.",
-        );
-        return;
-      }
-    }
-    const nextApprentices = apprentices.map((record) =>
-      record.id === selectedApprentice.id
-        ? { ...record, focus, level, notes }
-        : record,
-    );
-    if (!isSupabaseConfigured) {
-      try {
-        localStorage.setItem(
-          "oti-b-apprentices",
-          JSON.stringify(nextApprentices),
-        );
-      } catch {
-        setApprenticeProfileError(
-          "Could not update this profile. Your browser storage may be full.",
-        );
-        return;
-      }
-    }
-    setApprentices(nextApprentices);
-    setApprenticeAction(null);
-    setApprenticeProfileError("");
-    void recordActivity(
-      "apprentice.profile_updated",
-      "apprentice",
-      selectedApprentice.name,
-      selectedApprentice.userId,
-    );
-    openNotice("Apprentice profile updated");
-  }
-
-  function assignTaskToApprentice(apprentice: ApprenticeRecord) {
-    setSelectedApprenticeId(null);
-    setTaskAssigneePrefill(
-      isSupabaseConfigured ? (apprentice.userId ?? "") : apprentice.name,
-    );
-    setTaskOrderPrefill("");
-    setActivePage("Tasks");
-    setIsTaskFormOpen(true);
-  }
-
   function openNotice(message: string) {
     setNotice(message);
     window.setTimeout(() => setNotice(""), 3000);
@@ -4578,7 +3402,12 @@ function App() {
               },
             });
       if (result.error) {
-        setAuthError(result.error.message);
+        setAuthError(
+          authMode === "sign-in" &&
+            result.error.code === "invalid_credentials"
+            ? "Email or password is incorrect. Check the email used to create this account, or choose Forgot password? to reset it."
+            : result.error.message,
+        );
         return;
       }
       if (authMode === "sign-up" && !result.data.session) {
@@ -4642,76 +3471,7 @@ function App() {
     const { error } = await supabase.auth.signOut();
     if (error) setNotice(error.message);
     else {
-      setPasswordSetupRequired(false);
       setWorkspaceUserRole("");
-      clearApprenticeAccessLinkFlags();
-    }
-  }
-
-  function clearApprenticeAccessLinkFlags() {
-    const url = new URL(window.location.href);
-    url.searchParams.delete("apprentice-invite");
-    url.searchParams.delete("password-reset");
-    window.history.replaceState(
-      null,
-      "",
-      `${url.pathname}${url.search}${url.hash}`,
-    );
-  }
-
-  async function handleApprenticePortalTaskUpdate(
-    task: WorkspaceTask,
-    status: TaskStatus,
-    comment: string,
-  ) {
-    await updateApprenticeTask(task, status, comment);
-  }
-
-  async function handleApprenticePortalChecklistUpdate(
-    task: WorkspaceTask,
-    checklist: WorkspaceTaskChecklistItem[],
-  ) {
-    if (!task.dbId)
-      throw new Error(
-        "This task is not linked to a saved record. Refresh and try again.",
-      );
-    await updateTaskChecklistRecord(task.dbId, checklist);
-    await syncWorkspace();
-  }
-
-  async function submitPasswordSetup(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const password = String(formData.get("newPassword") ?? "");
-    const confirmation = String(formData.get("confirmPassword") ?? "");
-    if (password.length < 12) {
-      setPasswordSetupError(
-        "Use at least 12 characters for your new password.",
-      );
-      return;
-    }
-    if (password !== confirmation) {
-      setPasswordSetupError("The passwords do not match.");
-      return;
-    }
-    if (!supabase) return;
-    setPasswordSetupBusy(true);
-    setPasswordSetupError("");
-    try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
-      await completeApprenticePasswordSetup();
-      setPasswordSetupRequired(false);
-      setPasswordSetupError("");
-      clearApprenticeAccessLinkFlags();
-    } catch (error) {
-      setPasswordSetupError(
-        error instanceof Error
-          ? error.message
-          : "The password could not be updated.",
-      );
-    } finally {
-      setPasswordSetupBusy(false);
     }
   }
 
@@ -4883,10 +3643,6 @@ function App() {
       orders,
       payments,
       paymentTransactions,
-      tasks,
-      taskUpdates,
-      apprentices,
-      apprenticeTrainingRecords,
       customerGarments: customerGarments.map(
         ({ photo: _photo, ...garment }) => garment,
       ),
@@ -5357,7 +4113,7 @@ function App() {
   async function deleteCustomer(customer: CustomerRecord) {
     const confirmed = await requestConfirmation(
       "Permanently delete customer and history?",
-      `WARNING: Permanently delete ${customer.name} and all of their history?\n\nThis removes their orders, payment records and balances, measurements and measurement photos, notes, assigned tasks and task history, and customer photos. This cannot be undone and may remove records needed for accounting or legal purposes.\n\nContinue only if you are sure.`,
+      `WARNING: Permanently delete ${customer.name} and all of their history?\n\nThis removes their orders, payment records and balances, measurements and measurement photos, notes, and customer photos. This cannot be undone and may remove records needed for accounting or legal purposes.\n\nContinue only if you are sure.`,
       "Delete customer permanently",
       true,
     );
@@ -5374,16 +4130,6 @@ function App() {
     const relatedOrderIds = new Set(
       relatedOrders.flatMap((order) =>
         order.dbId ? [order.id, order.dbId] : [order.id],
-      ),
-    );
-    const relatedTasks = tasks.filter(
-      (task) =>
-        (task.orderUuid && relatedOrderIds.has(task.orderUuid)) ||
-        relatedOrderIds.has(task.orderId),
-    );
-    const relatedTaskIds = new Set(
-      relatedTasks.flatMap((task) =>
-        task.dbId ? [task.id, task.dbId] : [task.id],
       ),
     );
     const relatedPayments = payments.filter(
@@ -5417,7 +4163,6 @@ function App() {
     const relatedHistoryIds = new Set([
       ...customerIds,
       ...relatedOrderIds,
-      ...relatedTaskIds,
       ...relatedPaymentIds,
       ...customerNotes
         .filter((note) => customerIds.has(note.customerId))
@@ -5546,15 +4291,6 @@ function App() {
           !relatedOrderIds.has(payment.orderId) &&
           !relatedOrderIds.has(payment.orderUuid),
       ),
-    );
-    setTasks((current) =>
-      current.filter((task) => !relatedTaskIds.has(task.id) && !relatedTaskIds.has(task.dbId ?? "")),
-    );
-    setTaskUpdates((current) =>
-      current.filter((update) => !relatedTaskIds.has(update.taskId)),
-    );
-    setSelectedTaskId((current) =>
-      current && relatedTaskIds.has(current) ? null : current,
     );
     setSelectedOrderId((current) =>
       current && relatedOrderIds.has(current) ? null : current,
@@ -6494,7 +5230,6 @@ function App() {
   if (
     isSupabaseConfigured &&
     workspaceLoading &&
-    !(passwordSetupRequired && authSession) &&
     authSession &&
     workspaceLoadedUserId !== authSession.user.id
   ) {
@@ -6543,8 +5278,7 @@ function App() {
 
   if (
     isSupabaseConfigured &&
-    workspaceError &&
-    !(passwordSetupRequired && authSession)
+    workspaceError
   ) {
     return (
       <main className="auth-shell">
@@ -6572,102 +5306,6 @@ function App() {
           </AsyncActionButton>
         </section>
       </main>
-    );
-  }
-
-  if (isSupabaseConfigured && passwordSetupRequired && authSession) {
-    return (
-      <main className="auth-shell">
-        <section className="auth-panel" aria-labelledby="password-setup-title">
-          <a className="auth-brand" href="#home">
-            <span>QT Fashion app</span>
-            <small>APPRENTICE WORKSPACE</small>
-          </a>
-          <p className="auth-kicker">SECURE ACCOUNT SETUP</p>
-          <h1 id="password-setup-title">Set your password</h1>
-          <p className="auth-description">
-            Choose a private password to finish setting up your apprentice
-            login. Your shop owner cannot see it.
-          </p>
-          <AsyncForm className="auth-form" onSubmit={submitPasswordSetup} pendingLabel="Saving password…">
-            <label>
-              New password
-              <input
-                autoComplete="new-password"
-                name="newPassword"
-                type="password"
-                minLength={12}
-                placeholder="At least 12 characters"
-                required
-              />
-            </label>
-            <label>
-              Confirm password
-              <input
-                autoComplete="new-password"
-                name="confirmPassword"
-                type="password"
-                minLength={12}
-                placeholder="Enter it again"
-                required
-              />
-            </label>
-            {passwordSetupError && (
-              <p className="auth-feedback error" role="alert">
-                {passwordSetupError}
-              </p>
-            )}
-            <button
-              className="primary-button auth-submit"
-              type="submit"
-              disabled={passwordSetupBusy}
-            >
-              {passwordSetupBusy
-                ? "Saving password…"
-                : "Save password and continue"}
-            </button>
-          </AsyncForm>
-          <AsyncActionButton
-            className="secondary-button"
-            type="button"
-            onClick={signOut}
-            pendingLabel="Signing out…"
-          >
-            Sign out
-          </AsyncActionButton>
-        </section>
-      </main>
-    );
-  }
-
-  if (
-    isSupabaseConfigured &&
-    workspaceUserRole === "apprentice" &&
-    authSession
-  ) {
-    const apprentice = apprentices[0];
-    if (!apprentice?.userId) {
-      return (
-        <main className="auth-loading">
-          This account does not have an apprentice profile. Contact the shop
-          owner.
-        </main>
-      );
-    }
-    return (
-      <ApprenticePortal
-        apprentice={{
-          ...apprentice,
-          userId: authSession.user.id,
-          email: apprentice.email ?? "",
-          notes: apprentice.notes ?? "",
-        }}
-        tasks={tasks}
-        updates={taskUpdates}
-        onUpdate={handleApprenticePortalTaskUpdate}
-        onChecklistUpdate={handleApprenticePortalChecklistUpdate}
-        onSignOut={signOut}
-      />
     );
   }
 
@@ -6727,7 +5365,7 @@ function App() {
       </aside>
 
       <main
-        className={`main-content${activePage === "Calendar" ? " calendar-active" : ""}${activePage === "Cloth Gallery" ? " cloth-gallery-active" : ""}${activePage === "Customers" ? " customers-active" : ""}${activePage === "Measurements" ? " measurements-active" : ""}${activePage === "Orders" ? " orders-active" : ""}${activePage === "Apprentices" ? " apprentices-active" : ""}${activePage === "Tasks" ? " tasks-active" : ""}${activePage === "Payments" ? " payments-active" : ""}${activePage === "Reports" ? " reports-active" : ""}${activePage === "Settings" ? " settings-active" : ""}${customerFormOpen ? " customer-form-active" : ""}`}
+        className={`main-content${activePage === "Calendar" ? " calendar-active" : ""}${activePage === "Cloth Gallery" ? " cloth-gallery-active" : ""}${activePage === "Customers" ? " customers-active" : ""}${activePage === "Measurements" ? " measurements-active" : ""}${activePage === "Orders" ? " orders-active" : ""}${activePage === "Payments" ? " payments-active" : ""}${activePage === "Reports" ? " reports-active" : ""}${activePage === "Settings" ? " settings-active" : ""}${customerFormOpen ? " customer-form-active" : ""}`}
       >
         <header className="topbar">
           <div className="mobile-brand">
@@ -6945,10 +5583,8 @@ function App() {
                           <CalendarDays size={16} />
                         ) : item.kind === "payment" ? (
                           <CreditCard size={16} />
-                        ) : item.kind === "report" ? (
-                          <BarChart3 size={16} />
                         ) : (
-                          <ListChecks size={16} />
+                          <BarChart3 size={16} />
                         )}
                       </span>
                       <span className="notification-copy">
@@ -7096,11 +5732,9 @@ function App() {
                 <span className="help-topic-icon">
                   <CalendarDays size={19} />
                 </span>
-                <h3>Calendar and tasks</h3>
+                <h3>Calendar</h3>
                 <p>
-                  Use the calendar to review delivery dates and task deadlines.
-                  Tasks can be assigned to apprentices and updated as work
-                  progresses.
+                  Use the calendar to review upcoming delivery dates.
                 </p>
                 <button
                   className="panel-link"
@@ -7267,7 +5901,7 @@ function App() {
         ) : activePage === "Calendar" ? (
           <section className="calendar-page" aria-label="Shop calendar">
             <div className="calendar-page-heading">
-              <p>Keep delivery dates and atelier tasks in view.</p>
+              <p>Keep upcoming delivery dates in view.</p>
             </div>
             <section
               className="panel calendar-panel"
@@ -7387,9 +6021,6 @@ function App() {
                 <span>
                   <i className="order-dot" /> Deliveries
                 </span>
-                <span>
-                  <i className="task-dot" /> Tasks
-                </span>
               </div>
             </section>
             <section
@@ -7421,10 +6052,7 @@ function App() {
                       key={`${item.kind}-${item.id}`}
                       type="button"
                       onClick={() => {
-                        openRecord(
-                          item.kind === "order" ? "Orders" : "Tasks",
-                          item.id,
-                        );
+                        openRecord("Orders", item.id);
                       }}
                     >
                       <span className={`calendar-event-marker ${item.kind}`} />
@@ -8267,12 +6895,6 @@ function App() {
                     <div className="settings-toggle-list">
                       {[
                         {
-                          key: "dueTasks" as const,
-                          title: "Task due reminders",
-                          description:
-                            "Get reminded when an atelier task is approaching its due date.",
-                        },
-                        {
                           key: "paymentReceived" as const,
                           title: "Payment updates",
                           description:
@@ -8288,7 +6910,7 @@ function App() {
                           key: "weeklySummary" as const,
                           title: "Weekly shop summary",
                           description:
-                            "Show this week’s order, payment, and open-task totals in Notifications.",
+                            "Show this week’s order and payment totals in Notifications.",
                         },
                       ].map(({ key, title, description }) => (
                         <label className="settings-toggle-row" key={key}>
@@ -8573,8 +7195,8 @@ function App() {
                           <p>
                             This permanently deletes this shop’s customers,
                             orders, payments, measurements, gallery, photos,
-                            records, and all apprentice login accounts. This
-                            cannot be undone. Export anything you need first.
+                            and files. This cannot be undone. Export anything
+                            you need first.
                           </p>
                         </div>
                         <div className="settings-fields-grid">
@@ -9554,2079 +8176,6 @@ function App() {
                       </button>
                     </div>
                   </AsyncForm>
-                </section>
-              </div>
-            )}
-          </section>
-        ) : activePage === "Tasks" ? (
-          <section className="task-page" aria-label="Task management">
-            <div className="task-page-heading">
-              <div>
-                <p>Keep orders moving and your atelier in sync.</p>
-              </div>
-              <button
-                className="primary-button task-add-button"
-                type="button"
-                onClick={() => {
-                  setTaskOrderPrefill("");
-                  setTaskAssigneePrefill("");
-                  setIsTaskFormOpen(true);
-                }}
-              >
-                <Plus size={15} /> Add Task
-              </button>
-            </div>
-
-            <div
-              className="order-stats-grid task-stats"
-              aria-label="Task summary"
-            >
-              <article className="order-stat-card">
-                <span>All Tasks</span>
-                <strong>{tasks.length}</strong>
-                <small>Across all orders</small>
-              </article>
-              <article className="order-stat-card">
-                <span>To Do</span>
-                <strong>{todoTaskCount}</strong>
-                <small>Waiting to start</small>
-              </article>
-              <article className="order-stat-card">
-                <span>In Progress</span>
-                <strong>{inProgressTaskCount}</strong>
-                <small>{reviewTaskCount} ready for review</small>
-              </article>
-              <article className="order-stat-card">
-                <span>Overdue</span>
-                <strong>{overdueTaskCount}</strong>
-                <small>{doneTaskCount} completed</small>
-              </article>
-            </div>
-
-            <div className="task-toolbar">
-              <label className="orders-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  aria-label="Search tasks"
-                  placeholder="Search task, order or assignee"
-                  value={taskSearch}
-                  onChange={(event) => setTaskSearch(event.target.value)}
-                />
-                {taskSearch && (
-                  <button
-                    type="button"
-                    aria-label="Clear task search"
-                    onClick={() => setTaskSearch("")}
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </label>
-              <label className="orders-status-filter">
-                <span className="sr-only">Task status</span>
-                <select
-                  value={taskStatusFilter}
-                  onChange={(event) => setTaskStatusFilter(event.target.value)}
-                >
-                  <option>All Statuses</option>
-                  {taskStatusColumns.map((status) => (
-                    <option key={status}>{status}</option>
-                  ))}
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              <label className="orders-status-filter task-priority-filter">
-                <span className="sr-only">Task priority</span>
-                <select
-                  value={taskPriorityFilter}
-                  onChange={(event) =>
-                    setTaskPriorityFilter(event.target.value)
-                  }
-                >
-                  <option>All Priorities</option>
-                  <option>High</option>
-                  <option>Medium</option>
-                  <option>Low</option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              <label className="orders-status-filter task-apprentice-filter">
-                <span className="sr-only">Assigned apprentice</span>
-                <select
-                  value={taskAssigneeFilter}
-                  onChange={(event) =>
-                    setTaskAssigneeFilter(event.target.value)
-                  }
-                >
-                  <option>All Apprentices</option>
-                  {apprentices.map((apprentice) => (
-                    <option
-                      key={apprentice.id}
-                      value={
-                        isSupabaseConfigured
-                          ? apprentice.userId
-                          : apprentice.name
-                      }
-                    >
-                      {apprentice.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              <label className="orders-status-filter task-due-filter">
-                <span className="sr-only">Task due date</span>
-                <select
-                  value={taskDueFilter}
-                  onChange={(event) => setTaskDueFilter(event.target.value)}
-                >
-                  <option>All Due Dates</option>
-                  <option>Overdue</option>
-                  <option>Due in 7 days</option>
-                  <option>No due date</option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              <div
-                className="task-view-toggle"
-                role="group"
-                aria-label="Task view"
-              >
-                <button
-                  type="button"
-                  className={taskView === "board" ? "selected" : ""}
-                  aria-pressed={taskView === "board"}
-                  onClick={() => setTaskView("board")}
-                >
-                  <Grid2X2 size={14} /> Board
-                </button>
-                <button
-                  type="button"
-                  className={taskView === "list" ? "selected" : ""}
-                  aria-pressed={taskView === "list"}
-                  onClick={() => setTaskView("list")}
-                >
-                  <List size={14} /> List
-                </button>
-              </div>
-              <span className="orders-result-count">
-                {visibleTasks.length}{" "}
-                {visibleTasks.length === 1 ? "task" : "tasks"}
-              </span>
-              {(taskSearch ||
-                taskStatusFilter !== "All Statuses" ||
-                taskPriorityFilter !== "All Priorities" ||
-                taskAssigneeFilter !== "All Apprentices" ||
-                taskDueFilter !== "All Due Dates") && (
-                <button
-                  className="task-clear-filters"
-                  type="button"
-                  onClick={() => {
-                    setTaskSearch("");
-                    setTaskStatusFilter("All Statuses");
-                    setTaskPriorityFilter("All Priorities");
-                    setTaskAssigneeFilter("All Apprentices");
-                    setTaskDueFilter("All Due Dates");
-                  }}
-                >
-                  Clear filters
-                </button>
-              )}
-            </div>
-
-            <section
-              className="task-workload-panel"
-              aria-label="Apprentice task workload"
-            >
-              <div className="task-workload-heading">
-                <div>
-                  <h2>Apprentice workload</h2>
-                  <p>Active assignments and overdue work</p>
-                </div>
-                <button
-                  type="button"
-                  className={
-                    taskAssigneeFilter === "All Apprentices" ? "selected" : ""
-                  }
-                  onClick={() => setTaskAssigneeFilter("All Apprentices")}
-                >
-                  All team
-                </button>
-              </div>
-              <div className="task-workload-list">
-                {apprentices.map((apprentice) => {
-                  const apprenticeTasks = tasks.filter((task) =>
-                    isTaskAssignedToApprentice(task, apprentice),
-                  );
-                  const activeCount = apprenticeTasks.filter(
-                    (task) => task.status !== "Done",
-                  ).length;
-                  const overdueCount =
-                    apprenticeTasks.filter(taskIsOverdue).length;
-                  const filterValue = isSupabaseConfigured
-                    ? (apprentice.userId ?? "")
-                    : apprentice.name;
-                  return (
-                    <button
-                      key={apprentice.id}
-                      type="button"
-                      className={`task-workload-card${taskAssigneeFilter === filterValue ? " selected" : ""}`}
-                      aria-pressed={taskAssigneeFilter === filterValue}
-                      onClick={() => setTaskAssigneeFilter(filterValue)}
-                    >
-                      <span className="task-workload-avatar">
-                        {apprentice.name
-                          .split(/\s+/)
-                          .map((part) => part[0])
-                          .slice(0, 2)
-                          .join("")}
-                      </span>
-                      <span className="task-workload-name">
-                        <strong>{apprentice.name}</strong>
-                        <small>
-                          {activeCount} active ·{" "}
-                          {
-                            apprenticeTasks.filter(
-                              (task) => task.status === "Review",
-                            ).length
-                          }{" "}
-                          in review
-                        </small>
-                      </span>
-                      <span
-                        className={
-                          overdueCount
-                            ? "task-workload-overdue"
-                            : "task-workload-due"
-                        }
-                      >
-                        {overdueCount
-                          ? `${overdueCount} overdue`
-                          : `${activeCount} active`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {taskView === "board" ? (
-              <section
-                className="task-board"
-                aria-label="Tasks grouped by status"
-              >
-                {taskStatusColumns.map((status) => {
-                  const columnTasks = visibleTasks.filter(
-                    (task) => task.status === status,
-                  );
-                  return (
-                    <article
-                      className={`task-board-column status-${status.toLowerCase().replaceAll(" ", "-")}`}
-                      key={status}
-                    >
-                      <div className="task-board-column-heading">
-                        <h2>{status}</h2>
-                        <span>{columnTasks.length}</span>
-                      </div>
-                      <div className="task-board-cards">
-                        {columnTasks.map((task) => {
-                          const checklistDone = task.checklist.filter(
-                            (item) => item.completed,
-                          ).length;
-                          return (
-                            <article className="task-board-card" key={task.id}>
-                              <div className="task-board-card-top">
-                                <span
-                                  className={`task-priority ${task.priority.toLowerCase()}`}
-                                >
-                                  {task.priority}
-                                </span>
-                                {taskIsOverdue(task) && (
-                                  <span className="task-board-overdue">
-                                    Overdue
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                className="task-board-title"
-                                type="button"
-                                onClick={() => setSelectedTaskId(task.id)}
-                              >
-                                {task.title}
-                              </button>
-                              {task.description && <p>{task.description}</p>}
-                              <div className="task-board-card-meta">
-                                <span>
-                                  <UserRound size={13} /> {task.assignee}
-                                </span>
-                                <span>
-                                  <CalendarClock size={13} />{" "}
-                                  {task.dueDate
-                                    ? new Date(
-                                        `${task.dueDate}T00:00:00`,
-                                      ).toLocaleDateString("en-GB", {
-                                        day: "2-digit",
-                                        month: "short",
-                                      })
-                                    : "No due date"}
-                                </span>
-                              </div>
-                              <div className="task-board-card-footer">
-                                <span>{task.orderId || "General task"}</span>
-                                {task.checklist.length > 0 && (
-                                  <span>
-                                    <Check size={12} /> {checklistDone}/
-                                    {task.checklist.length}
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedTaskId(task.id)}
-                                >
-                                  Details
-                                </button>
-                              </div>
-                            </article>
-                          );
-                        })}
-                        {columnTasks.length === 0 && (
-                          <p className="task-board-empty">No tasks</p>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
-            ) : (
-              <article className="panel task-list-panel">
-                <div className="orders-page-heading">
-                  <div>
-                    <h2>Task list</h2>
-                    <p>Work assigned across orders and the atelier.</p>
-                  </div>
-                </div>
-                <div className="table-wrap task-table-wrap">
-                  <table className="task-table">
-                    <thead>
-                      <tr>
-                        <th>Task</th>
-                        <th>Assigned To</th>
-                        <th>Order</th>
-                        <th>Due Date</th>
-                        <th>Priority</th>
-                        <th>Status</th>
-                        <th>Latest activity</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleTasks.map((task) => {
-                        const isOverdue = taskIsOverdue(task);
-                        const latestUpdate = taskTimeline(task)[0];
-                        return (
-                          <tr
-                            id={`tasks-record-${task.id}`}
-                            className={
-                              highlightedRecord?.page === "Tasks" &&
-                              highlightedRecord.id === task.id
-                                ? "record-target-highlight"
-                                : undefined
-                            }
-                            key={task.id}
-                          >
-                            <td>
-                              <div className="task-title-cell">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedTaskId(task.id)}
-                                >
-                                  {task.title}
-                                </button>
-                                <small>{task.id}</small>
-                              </div>
-                            </td>
-                            <td>{task.assignee}</td>
-                            <td>{task.orderId || "General"}</td>
-                            <td>
-                              <time className={isOverdue ? "task-overdue" : ""}>
-                                {task.dueDate
-                                  ? new Date(
-                                      `${task.dueDate}T00:00:00`,
-                                    ).toLocaleDateString("en-GB", {
-                                      day: "2-digit",
-                                      month: "short",
-                                    })
-                                  : "Not set"}
-                                {isOverdue && <span>Overdue</span>}
-                              </time>
-                            </td>
-                            <td>
-                              <span
-                                className={`task-priority ${task.priority.toLowerCase()}`}
-                              >
-                                {task.priority}
-                              </span>
-                            </td>
-                            <td>
-                              <select
-                                className={`task-status-select ${task.status.toLowerCase().replaceAll(" ", "-")}`}
-                                aria-label={`Status for ${task.title}`}
-                                value={task.status}
-                                onChange={(event) =>
-                                  updateTaskStatus(
-                                    task.id,
-                                    event.target.value as TaskStatus,
-                                  )
-                                }
-                              >
-                                <option>To do</option>
-                                <option>Accepted</option>
-                                <option>In progress</option>
-                                <option>Review</option>
-                                <option>Revision requested</option>
-                                <option>Done</option>
-                              </select>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="task-row-activity"
-                                onClick={() => setSelectedTaskId(task.id)}
-                              >
-                                {latestUpdate ? (
-                                  <>
-                                    <strong>{latestUpdate.newStatus}</strong>
-                                    <small>
-                                      {latestUpdate.comment ||
-                                        latestUpdate.actor}
-                                    </small>
-                                  </>
-                                ) : (
-                                  <span>No progress update yet</span>
-                                )}
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {visibleTasks.length === 0 && (
-                        <tr>
-                          <td className="empty-state" colSpan={7}>
-                            No tasks match your search or filters.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-            )}
-
-            {selectedTask && (
-              <div
-                className="modal-backdrop task-detail-backdrop"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget) {
-                    setSelectedTaskId(null);
-                    setTaskReviewDecision(null);
-                    setTaskReviewFeedback("");
-                  }
-                }}
-              >
-                <section
-                  className="order-modal task-detail-modal"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="task-detail-title"
-                >
-                  <div className="modal-heading">
-                    <div>
-                      <span className="modal-kicker">
-                        {selectedTask.id} · {selectedTask.assignee}
-                      </span>
-                      <h2 id="task-detail-title">{selectedTask.title}</h2>
-                    </div>
-                    <button
-                      className="icon-button"
-                      aria-label="Close task details"
-                      type="button"
-                      onClick={() => {
-                        setSelectedTaskId(null);
-                        setTaskReviewDecision(null);
-                        setTaskReviewFeedback("");
-                      }}
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                  <div className="task-detail-meta">
-                    <span
-                      className={`task-detail-status ${selectedTask.status.toLowerCase().replaceAll(" ", "-")}`}
-                    >
-                      {selectedTask.status}
-                    </span>
-                    <span
-                      className={`task-priority ${selectedTask.priority.toLowerCase()}`}
-                    >
-                      {selectedTask.priority} priority
-                    </span>
-                    <span>
-                      <CalendarClock size={14} />{" "}
-                      {selectedTask.dueDate
-                        ? new Date(
-                            `${selectedTask.dueDate}T00:00:00`,
-                          ).toLocaleDateString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })
-                        : "No due date"}
-                      {taskIsOverdue(selectedTask) ? " · Overdue" : ""}
-                    </span>
-                    {selectedTask.orderId ? (
-                      <button
-                        type="button"
-                        className="task-detail-order-link"
-                        onClick={() => {
-                          const order = orders.find(
-                            (entry) => entry.id === selectedTask.orderId,
-                          );
-                          if (order) {
-                            setSelectedTaskId(null);
-                            openRecord("Orders", order.id);
-                          }
-                        }}
-                      >
-                        {selectedTask.orderId}
-                      </button>
-                    ) : (
-                      <span>General task</span>
-                    )}
-                  </div>
-                  <section className="task-detail-section">
-                    <h3>Work instructions</h3>
-                    <p>
-                      {selectedTask.description ||
-                        "No additional instructions were provided."}
-                    </p>
-                  </section>
-                  {selectedTask.referencePhotos &&
-                    selectedTask.referencePhotos.length > 0 && (
-                      <section className="task-detail-section">
-                        <div className="task-detail-section-heading">
-                          <div>
-                            <h3>Garment & style references</h3>
-                            <p>
-                              Photos from the linked order’s latest matching
-                              measurement record
-                            </p>
-                          </div>
-                          <span>
-                            {selectedTask.referencePhotos.length} photos
-                          </span>
-                        </div>
-                        <div className="task-reference-photos">
-                          {selectedTask.referencePhotos.map((photo, index) => (
-                            <a
-                              key={`${photo.kind}-${index}`}
-                              href={photo.url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              <img src={photo.url} alt={photo.caption} />
-                              <span>{photo.caption}</span>
-                            </a>
-                          ))}
-                        </div>
-                      </section>
-                    )}
-                  <section className="task-detail-section">
-                    <div className="task-detail-section-heading">
-                      <div>
-                        <h3>Checklist</h3>
-                        <p>
-                          {
-                            selectedTask.checklist.filter(
-                              (item) => item.completed,
-                            ).length
-                          }{" "}
-                          of {selectedTask.checklist.length} complete
-                        </p>
-                      </div>
-                      <span>
-                        {selectedTask.checklist.length
-                          ? `${Math.round((selectedTask.checklist.filter((item) => item.completed).length / selectedTask.checklist.length) * 100)}%`
-                          : "—"}
-                      </span>
-                    </div>
-                    {selectedTask.checklist.length ? (
-                      <ul className="task-detail-checklist">
-                        {selectedTask.checklist.map((item) => (
-                          <li key={item.id}>
-                            <label>
-                              <input
-                                type="checkbox"
-                                checked={item.completed}
-                                disabled={taskChecklistBusy}
-                                onChange={(event) =>
-                                  void updateTaskChecklist(
-                                    selectedTask,
-                                    item.id,
-                                    event.target.checked,
-                                  )
-                                }
-                              />
-                              <span
-                                className={item.completed ? "completed" : ""}
-                              >
-                                {item.label}
-                              </span>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="task-detail-empty">
-                        No checklist was added to this task.
-                      </p>
-                    )}
-                  </section>
-                  <section className="task-detail-section">
-                    <div className="task-detail-section-heading">
-                      <div>
-                        <h3>Progress timeline</h3>
-                        <p>Task and checklist activity</p>
-                      </div>
-                      <span>{taskTimeline(selectedTask).length} updates</span>
-                    </div>
-                    {taskTimeline(selectedTask).length ? (
-                      <ol className="task-timeline">
-                        {taskTimeline(selectedTask).map((update) => (
-                          <li key={update.id}>
-                            <span className="task-timeline-dot" />
-                            <div>
-                              <strong>
-                                {update.newStatus === update.previousStatus
-                                  ? "Checklist progress"
-                                  : `${update.actor} · ${update.newStatus}`}
-                              </strong>
-                              <p>
-                                {update.comment ||
-                                  `${update.actor} updated the task`}
-                              </p>
-                              <time>
-                                {new Date(update.createdAt).toLocaleString()}
-                              </time>
-                            </div>
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="task-detail-empty">
-                        Progress and review updates will appear here.
-                      </p>
-                    )}
-                  </section>
-                  {selectedTask.status === "Review" && (
-                    <section
-                      className="task-review-panel"
-                      aria-label="Review submitted work"
-                    >
-                      <h3>
-                        <MessageSquareText size={16} /> Review submitted work
-                      </h3>
-                      {!taskReviewDecision ? (
-                        <div className="task-review-actions">
-                          <button
-                            type="button"
-                            className="primary-button"
-                            onClick={() => setTaskReviewDecision("approved")}
-                          >
-                            <Check size={14} /> Approve work
-                          </button>
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() =>
-                              setTaskReviewDecision("revision_required")
-                            }
-                          >
-                            Request revision
-                          </button>
-                        </div>
-                      ) : (
-                        <AsyncForm
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            return completeTaskReview();
-                          }}
-                          pendingLabel="Saving review…"
-                        >
-                          <label>
-                            {taskReviewDecision === "approved"
-                              ? "Approval note (optional)"
-                              : "Revision feedback"}
-                            <textarea
-                              value={taskReviewFeedback}
-                              onChange={(event) =>
-                                setTaskReviewFeedback(event.target.value)
-                              }
-                              maxLength={500}
-                              placeholder={
-                                taskReviewDecision === "approved"
-                                  ? "Add a note for the apprentice"
-                                  : "Explain what needs to be changed"
-                              }
-                              required={
-                                taskReviewDecision === "revision_required"
-                              }
-                            />
-                          </label>
-                          <div className="task-review-actions">
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              onClick={() => {
-                                setTaskReviewDecision(null);
-                                setTaskReviewFeedback("");
-                              }}
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="submit"
-                              className="primary-button"
-                              disabled={taskReviewBusy}
-                            >
-                              {taskReviewBusy
-                                ? "Saving review…"
-                                : taskReviewDecision === "approved"
-                                  ? "Confirm approval"
-                                  : "Send revision request"}
-                            </button>
-                          </div>
-                        </AsyncForm>
-                      )}
-                    </section>
-                  )}
-                  <div className="task-detail-footer">
-                    <label>
-                      Update task status
-                      <select
-                        className={`task-status-select ${selectedTask.status.toLowerCase().replaceAll(" ", "-")}`}
-                        value={selectedTask.status}
-                        onChange={(event) =>
-                          void updateTaskStatus(
-                            selectedTask.id,
-                            event.target.value as TaskStatus,
-                          )
-                        }
-                      >
-                        <option>To do</option>
-                        <option>Accepted</option>
-                        <option>In progress</option>
-                        <option>Review</option>
-                        <option>Revision requested</option>
-                        <option>Done</option>
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => setSelectedTaskId(null)}
-                    >
-                      Close details
-                    </button>
-                  </div>
-                </section>
-              </div>
-            )}
-
-            {isTaskFormOpen && (
-              <div
-                className="modal-backdrop"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget) {
-                    setIsTaskFormOpen(false);
-                    setTaskOrderPrefill("");
-                    setTaskAssigneePrefill("");
-                  }
-                }}
-              >
-                <section
-                  className="order-modal task-modal"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="task-modal-title"
-                >
-                  <div className="modal-heading">
-                    <div>
-                      <span className="modal-kicker">ATELIER WORKFLOW</span>
-                      <h2 id="task-modal-title">Add Task</h2>
-                    </div>
-                    <button
-                      className="icon-button"
-                      aria-label="Close dialog"
-                      type="button"
-                      onClick={() => {
-                        setIsTaskFormOpen(false);
-                        setTaskOrderPrefill("");
-                        setTaskAssigneePrefill("");
-                      }}
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                  <AsyncForm onSubmit={addTask} pendingLabel="Adding task…">
-                    <label>
-                      Start from a template
-                      <select
-                        className="form-select"
-                        defaultValue=""
-                        onChange={(event) => {
-                          const template = taskTemplates.find(
-                            (item) => item.name === event.currentTarget.value,
-                          );
-                          const form = event.currentTarget.form;
-                          if (!template || !form) return;
-                          const titleInput = form.elements.namedItem("title");
-                          const instructionInput =
-                            form.elements.namedItem("description");
-                          const checklistInput =
-                            form.elements.namedItem("checklist");
-                          if (titleInput instanceof HTMLInputElement)
-                            titleInput.value = template.title;
-                          if (instructionInput instanceof HTMLTextAreaElement)
-                            instructionInput.value = template.instructions;
-                          if (checklistInput instanceof HTMLTextAreaElement)
-                            checklistInput.value =
-                              template.checklist.join("\n");
-                        }}
-                      >
-                        <option value="">Choose a workflow template</option>
-                        {taskTemplates.map((template) => (
-                          <option key={template.name}>{template.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Task title
-                      <input
-                        autoFocus
-                        name="title"
-                        defaultValue={
-                          taskOrderPrefill
-                            ? `Follow up: ${orders.find((order) => order.id === taskOrderPrefill)?.item ?? "order"}`
-                            : ""
-                        }
-                        placeholder="What needs to be done?"
-                        required
-                      />
-                    </label>
-                    <label>
-                      Work instructions
-                      <textarea
-                        name="description"
-                        maxLength={1000}
-                        placeholder="Describe the expected result or important details"
-                      />
-                    </label>
-                    <label>
-                      Checklist{" "}
-                      <small>One item per line, up to 20 items.</small>
-                      <textarea
-                        name="checklist"
-                        rows={4}
-                        maxLength={2400}
-                        placeholder={
-                          "Check seams and hems\nPress garment\nPrepare for supervisor review"
-                        }
-                      />
-                    </label>
-                    <label>
-                      Assign to
-                      <select
-                        className="form-select"
-                        name="assignee"
-                        defaultValue={taskAssigneePrefill}
-                        required
-                      >
-                        <option value="" disabled>
-                          Select an apprentice
-                        </option>
-                        {apprentices.map((apprentice) => (
-                          <option
-                            key={apprentice.id}
-                            value={
-                              isSupabaseConfigured
-                                ? apprentice.userId
-                                : apprentice.name
-                            }
-                          >
-                            {apprentice.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Related order
-                      <select
-                        className="form-select"
-                        name="orderId"
-                        defaultValue={taskOrderPrefill}
-                      >
-                        {" "}
-                        <option value="">General task</option>
-                        {orders.map((order) => (
-                          <option key={order.id} value={order.id}>
-                            {order.id} · {order.item}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="form-row">
-                      <label>
-                        Due date
-                        <input name="dueDate" type="date" required />
-                      </label>
-                      <label>
-                        Priority
-                        <select className="form-select" name="priority">
-                          <option>Medium</option>
-                          <option>High</option>
-                          <option>Low</option>
-                        </select>
-                      </label>
-                    </div>
-                    <div className="modal-actions">
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => {
-                          setIsTaskFormOpen(false);
-                          setTaskOrderPrefill("");
-                          setTaskAssigneePrefill("");
-                        }}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        className="primary-button"
-                        type="submit"
-                        disabled={taskFormBusy}
-                      >
-                        <Plus size={15} />{" "}
-                        {taskFormBusy ? "Saving task…" : "Add Task"}
-                      </button>
-                    </div>
-                  </AsyncForm>
-                </section>
-              </div>
-            )}
-          </section>
-        ) : activePage === "Apprentices" ? (
-          <section
-            className="apprentice-page"
-            aria-label="Apprentice management"
-          >
-            <div className="apprentice-page-heading">
-              <div>
-                <span className="apprentice-page-kicker">TEAM DEVELOPMENT</span>
-                <h2>Apprentices</h2>
-                <p>Support your team’s growth and track training progress.</p>
-              </div>
-              <button
-                className="primary-button"
-                type="button"
-                onClick={() => setIsApprenticeFormOpen(true)}
-              >
-                <Plus size={15} /> Add Apprentice
-              </button>
-            </div>
-            {apprenticeShareLink && (
-              <aside
-                className="apprentice-share-panel"
-                aria-label="Apprentice account link"
-              >
-                <div>
-                  <strong>
-                    {apprenticeShareLink.kind === "invite"
-                      ? "Secure invite ready"
-                      : "Secure password reset ready"}
-                  </strong>
-                  <p>
-                    Share this one-time link with {apprenticeShareLink.name}.
-                    They will set their own password; the shop cannot view it.
-                  </p>
-                </div>
-                {(() => {
-                  const message =
-                    apprenticeShareLink.kind === "invite"
-                      ? `Hi ${apprenticeShareLink.name}, your QT Fashion app apprentice login is ${apprenticeShareLink.email}. Use this secure one-time link to activate your workspace and set your own password: ${apprenticeShareLink.link}`
-                      : `Hi ${apprenticeShareLink.name}, use ${apprenticeShareLink.email} to sign in to your QT Fashion app apprentice workspace after resetting your password with this secure one-time link: ${apprenticeShareLink.link}`;
-                  const phoneDigits = apprenticeShareLink.phone.replace(
-                    /\D/g,
-                    "",
-                  );
-                  const phone = phoneDigits.startsWith("00")
-                    ? phoneDigits.slice(2)
-                    : phoneDigits.startsWith("0")
-                      ? `233${phoneDigits.slice(1)}`
-                      : phoneDigits;
-                  return (
-                    <div className="apprentice-share-actions">
-                      <a
-                        className="secondary-button"
-                        href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Share via WhatsApp
-                      </a>
-                      <a
-                        className="secondary-button"
-                        href={`sms:${apprenticeShareLink.phone.replace(/[^\d+]/g, "")}?body=${encodeURIComponent(message)}`}
-                      >
-                        Share via SMS
-                      </a>
-                      <button
-                        className="icon-button"
-                        type="button"
-                        aria-label="Dismiss secure link"
-                        onClick={() => setApprenticeShareLink(null)}
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
-                  );
-                })()}
-              </aside>
-            )}
-
-            <div
-              className="order-stats-grid apprentice-stats"
-              aria-label="Apprentice summary"
-            >
-              <article className="order-stat-card">
-                <div className="apprentice-stat-top">
-                  <span>Total Apprentices</span>
-                  <span className="apprentice-stat-icon" aria-hidden="true">
-                    <Users size={16} />
-                  </span>
-                </div>
-                <strong>{apprentices.length}</strong>
-                <small>Across all skill areas</small>
-              </article>
-              <article className="order-stat-card">
-                <div className="apprentice-stat-top">
-                  <span>Active</span>
-                  <span className="apprentice-stat-icon active" aria-hidden="true">
-                    <Check size={16} />
-                  </span>
-                </div>
-                <strong>{activeApprenticeCount}</strong>
-                <small>Currently in training</small>
-              </article>
-              <article className="order-stat-card">
-                <div className="apprentice-stat-top">
-                  <span>On Leave</span>
-                  <span className="apprentice-stat-icon leave" aria-hidden="true">
-                    <CalendarOff size={16} />
-                  </span>
-                </div>
-                <strong>{onLeaveApprenticeCount}</strong>
-                <small>Currently away</small>
-              </article>
-              <article className="order-stat-card">
-                <div className="apprentice-stat-top">
-                  <span>Active Assignments</span>
-                  <span className="apprentice-stat-icon assignments" aria-hidden="true">
-                    <ClipboardList size={16} />
-                  </span>
-                </div>
-                <strong>{activeApprenticeTaskCount}</strong>
-                <small>Open apprentice tasks</small>
-              </article>
-              <article className="order-stat-card">
-                <div className="apprentice-stat-top">
-                  <span>Overdue Tasks</span>
-                  <span className="apprentice-stat-icon overdue" aria-hidden="true">
-                    <Clock3 size={16} />
-                  </span>
-                </div>
-                <strong>{overdueApprenticeTaskCount}</strong>
-                <small>Need follow-up</small>
-              </article>
-              <article className="order-stat-card">
-                <div className="apprentice-stat-top">
-                  <span>Training Hours</span>
-                  <span className="apprentice-stat-icon hours" aria-hidden="true">
-                    <Award size={16} />
-                  </span>
-                </div>
-                <strong>{weeklyTrainingHours}<small> hrs</small></strong>
-                <small>This week · logged</small>
-              </article>
-            </div>
-
-            <div className="apprentice-toolbar">
-              <label className="orders-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  aria-label="Search apprentices"
-                  placeholder="Search by name, skill or assignment"
-                  value={apprenticeSearch}
-                  onChange={(event) => setApprenticeSearch(event.target.value)}
-                />
-                {apprenticeSearch && (
-                  <button
-                    type="button"
-                    aria-label="Clear apprentice search"
-                    onClick={() => setApprenticeSearch("")}
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </label>
-              <label className="orders-status-filter">
-                <span className="sr-only">Apprentice status</span>
-                <select
-                  value={apprenticeStatusFilter}
-                  onChange={(event) =>
-                    setApprenticeStatusFilter(event.target.value)
-                  }
-                >
-                  <option>All Statuses</option>
-                  <option>Active</option>
-                  <option>On leave</option>
-                  <option>Completed</option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              <label className="orders-status-filter">
-                <span className="sr-only">Apprentice skill area</span>
-                <select
-                  aria-label="Filter by skill area"
-                  value={apprenticeFocusFilter}
-                  onChange={(event) =>
-                    setApprenticeFocusFilter(event.target.value)
-                  }
-                >
-                  <option>All Skill Areas</option>
-                  {apprenticeFocusAreas.map((focus) => (
-                    <option key={focus}>{focus}</option>
-                  ))}
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              <label className="orders-status-filter">
-                <span className="sr-only">Apprentice assignment</span>
-                <select
-                  aria-label="Filter by assignment"
-                  value={apprenticeAssignmentFilter}
-                  onChange={(event) =>
-                    setApprenticeAssignmentFilter(event.target.value)
-                  }
-                >
-                  <option>All Assignments</option>
-                  <option>Assigned</option>
-                  <option>Unassigned</option>
-                </select>
-                <ChevronDown size={14} />
-              </label>
-              <span className="orders-result-count">
-                {visibleApprentices.length} apprentices
-              </span>
-            </div>
-
-            <article className="panel apprentice-roster-panel">
-              <div className="orders-page-heading">
-                <div>
-                  <h2>Apprentice roster</h2>
-                  <p>
-                    Assignments stay linked to Tasks and Orders. Recent training
-                    activity: {recentApprenticeRecordCount} records this week.
-                  </p>
-                </div>
-                <span className="apprentice-roster-count">
-                  {visibleApprentices.length} of {apprentices.length}
-                </span>
-              </div>
-              {apprentices.length === 0 ? (
-                <div className="apprentice-empty-state">
-                  <span className="apprentice-empty-icon" aria-hidden="true">
-                    <Users size={22} />
-                  </span>
-                  <h3>Build your training team</h3>
-                  <p>
-                    Add an apprentice to track skills, training hours, and
-                    assignments in one place.
-                  </p>
-                  <button
-                    className="primary-button"
-                    type="button"
-                    onClick={() => setIsApprenticeFormOpen(true)}
-                  >
-                    <Plus size={15} /> Add your first apprentice
-                  </button>
-                </div>
-              ) : (
-                <div className="table-wrap apprentice-table-wrap">
-                  <table className="apprentice-table">
-                    <thead>
-                      <tr>
-                        <th>Apprentice</th>
-                        <th>Focus Area</th>
-                        <th>Level</th>
-                        <th>Current Assignment</th>
-                        <th>Hours This Week</th>
-                        <th>Status</th>
-                        <th>Details</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleApprentices.map((apprentice) => (
-                        <tr key={apprentice.id}>
-                        <td>
-                          <div className="apprentice-person">
-                            <span className="apprentice-avatar">
-                              {apprentice.name
-                                .split(" ")
-                                .map((part) => part[0])
-                                .slice(0, 2)
-                                .join("")}
-                            </span>
-                            <span>
-                              <strong>{apprentice.name}</strong>
-                              <small>{apprentice.id}</small>
-                              <small
-                                className={
-                                  apprenticeTrainingRecords.some(
-                                    (record) =>
-                                      record.apprenticeId ===
-                                        (apprentice.userId ?? apprentice.id) &&
-                                      record.date >= currentWeekStartKey,
-                                  )
-                                    ? "apprentice-recent-activity"
-                                    : "apprentice-no-activity"
-                                }
-                              >
-                                {apprenticeTrainingRecords.some(
-                                  (record) =>
-                                    record.apprenticeId ===
-                                      (apprentice.userId ?? apprentice.id) &&
-                                    record.date >= currentWeekStartKey,
-                                )
-                                  ? "Recent activity this week"
-                                  : "No recent activity"}
-                              </small>
-                            </span>
-                          </div>
-                        </td>
-                        <td>{apprentice.focus}</td>
-                        <td>
-                          <span
-                            className={`skill-level ${apprentice.level.toLowerCase()}`}
-                          >
-                            {apprentice.level}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="apprentice-assignment-cell">
-                            {currentTaskForApprentice(apprentice)?.title ??
-                              "Not assigned"}
-                            {tasks.some(
-                              (task) =>
-                                isTaskAssignedToApprentice(task, apprentice) &&
-                                task.status !== "Done" &&
-                                new Date(`${task.dueDate}T00:00:00`) < today,
-                            ) && (
-                              <small className="apprentice-overdue-badge">
-                                Overdue task
-                              </small>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="training-hours">
-                            <strong>
-                              {apprenticeHoursThisWeek(apprentice)}h
-                            </strong>
-                            <span>
-                              <i
-                                style={{
-                                  width: `${Math.min((apprenticeHoursThisWeek(apprentice) / 40) * 100, 100)}%`,
-                                }}
-                              />
-                            </span>
-                          </div>
-                        </td>
-                        <td>
-                          <select
-                            className={`apprentice-status-select ${apprentice.status.toLowerCase().replace(" ", "-")}`}
-                            aria-label={`Status for ${apprentice.name}`}
-                            value={apprentice.status}
-                            onChange={(event) =>
-                              updateApprenticeStatus(
-                                apprentice.id,
-                                event.target.value as ApprenticeStatus,
-                              )
-                            }
-                          >
-                            <option>Active</option>
-                            <option>On leave</option>
-                            <option>Completed</option>
-                          </select>
-                        </td>
-                        <td>
-                          <button
-                            className="icon-button order-details-button"
-                            type="button"
-                            aria-label={`View ${apprentice.name}`}
-                            title="View apprentice"
-                            onClick={() =>
-                              setSelectedApprenticeId(apprentice.id)
-                            }
-                          >
-                            <Eye size={16} />
-                          </button>
-                        </td>
-                        </tr>
-                      ))}
-                      {visibleApprentices.length === 0 && (
-                        <tr>
-                          <td className="empty-state" colSpan={7}>
-                            No apprentices match your search or filters.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </article>
-
-            {isApprenticeFormOpen && (
-              <div
-                className="modal-backdrop"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget)
-                    setIsApprenticeFormOpen(false);
-                }}
-              >
-                <section
-                  className="order-modal apprentice-modal"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="apprentice-modal-title"
-                >
-                  <div className="modal-heading">
-                    <div>
-                      <span className="modal-kicker">TEAM DEVELOPMENT</span>
-                      <h2 id="apprentice-modal-title">Add Apprentice</h2>
-                    </div>
-                    <button
-                      className="icon-button"
-                      aria-label="Close dialog"
-                      type="button"
-                      onClick={() => setIsApprenticeFormOpen(false)}
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                  <AsyncForm onSubmit={addApprentice} pendingLabel="Adding apprentice…">
-                    <label>
-                      Full name
-                      <input
-                        autoFocus
-                        name="name"
-                        placeholder="Enter full name"
-                        required
-                      />
-                    </label>
-                    {isSupabaseConfigured && (
-                      <label>
-                        Login email
-                        <input
-                          autoComplete="email"
-                          name="email"
-                          type="email"
-                          placeholder="apprentice@example.com"
-                          required
-                        />
-                      </label>
-                    )}
-                    <label>
-                      Phone number
-                      <input
-                        name="phone"
-                        type="tel"
-                        placeholder="055 123 4567"
-                        required
-                      />
-                    </label>
-                    <div className="form-row">
-                      <label>
-                        Focus area
-                        <select className="form-select" name="focus">
-                          <option>Dressmaking</option>
-                          <option>Menswear</option>
-                          <option>Tailoring</option>
-                          <option>Embroidery</option>
-                          <option>Pattern cutting</option>
-                        </select>
-                      </label>
-                      <label>
-                        Skill level
-                        <select className="form-select" name="level">
-                          <option>Beginner</option>
-                          <option>Intermediate</option>
-                          <option>Advanced</option>
-                        </select>
-                      </label>
-                    </div>
-                    <label>
-                      Training start date
-                      <input
-                        type="date"
-                        name="startDate"
-                        defaultValue={dateKey(new Date())}
-                        required
-                      />
-                    </label>
-                    {isSupabaseConfigured && (
-                      <p className="auth-feedback">
-                        An invite link will be generated for secure sharing. The
-                        apprentice sets their own password.
-                      </p>
-                    )}
-                    <div className="modal-actions">
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => setIsApprenticeFormOpen(false)}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        className="primary-button"
-                        type="submit"
-                        disabled={apprenticeInviteBusy}
-                      >
-                        <Plus size={15} />{" "}
-                        {apprenticeInviteBusy
-                          ? "Creating secure invite…"
-                          : "Add Apprentice"}
-                      </button>
-                    </div>
-                  </AsyncForm>
-                </section>
-              </div>
-            )}
-
-            {selectedApprentice && (
-              <div
-                className="modal-backdrop"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget) {
-                    setSelectedApprenticeId(null);
-                    setApprenticeAction(null);
-                  }
-                }}
-              >
-                <section
-                  className="order-modal apprentice-detail-modal"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="apprentice-detail-title"
-                >
-                  <div className="modal-heading">
-                    <div>
-                      <span className="modal-kicker">APPRENTICE PROFILE</span>
-                      <h2 id="apprentice-detail-title">
-                        {selectedApprentice.name}
-                      </h2>
-                    </div>
-                    <button
-                      className="icon-button"
-                      aria-label="Close dialog"
-                      type="button"
-                      onClick={() => {
-                        setSelectedApprenticeId(null);
-                        setApprenticeAction(null);
-                      }}
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                  <p className="apprentice-detail-id">
-                    {selectedApprentice.id}
-                  </p>
-                  <dl className="order-detail-grid">
-                    <div>
-                      <dt>Portal email</dt>
-                      <dd>{selectedApprentice.email || "Not linked"}</dd>
-                    </div>
-                    <div>
-                      <dt>Phone</dt>
-                      <dd>{selectedApprentice.phone || "Not provided"}</dd>
-                    </div>
-                    <div>
-                      <dt>Focus area</dt>
-                      <dd>{selectedApprentice.focus}</dd>
-                    </div>
-                    <div>
-                      <dt>Skill level</dt>
-                      <dd>{selectedApprentice.level}</dd>
-                    </div>
-                    <div>
-                      <dt>Joined</dt>
-                      <dd>{selectedApprentice.joined}</dd>
-                    </div>
-                    <div>
-                      <dt>Current assignment</dt>
-                      <dd>
-                        {currentTaskForApprentice(selectedApprentice)?.title ??
-                          "Not assigned"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Hours this week</dt>
-                      <dd>{selectedApprenticeHoursThisWeek} hours</dd>
-                    </div>
-                  </dl>
-                  <label className="apprentice-detail-status">
-                    Training status
-                    <select
-                      className="form-select"
-                      value={selectedApprentice.status}
-                      onChange={(event) =>
-                        updateApprenticeStatus(
-                          selectedApprentice.id,
-                          event.target.value as ApprenticeStatus,
-                        )
-                      }
-                    >
-                      <option>Active</option>
-                      <option>On leave</option>
-                      <option>Completed</option>
-                    </select>
-                  </label>
-                  <div className="apprentice-detail-actions">
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => {
-                        setApprenticeAction("hours");
-                        setApprenticeProfileError("");
-                      }}
-                    >
-                      <Clock3 size={14} /> Log hours
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => {
-                        setApprenticeAction("skill");
-                        setApprenticeProfileError("");
-                      }}
-                    >
-                      <Award size={14} /> Update skill
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => {
-                        setApprenticeAction("attendance");
-                        setApprenticeProfileError("");
-                      }}
-                    >
-                      <CalendarCheck2 size={14} /> Attendance
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => {
-                        setApprenticeAction("leave");
-                        setApprenticeProfileError("");
-                      }}
-                    >
-                      <CalendarOff size={14} /> Record leave
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      disabled={selectedApprentice.status !== "Active"}
-                      title={
-                        selectedApprentice.status !== "Active"
-                          ? "Only active apprentices can receive a new task."
-                          : undefined
-                      }
-                      onClick={() => assignTaskToApprentice(selectedApprentice)}
-                    >
-                      <ListChecks size={14} /> Assign task
-                    </button>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => {
-                        setApprenticeAction("profile");
-                        setApprenticeProfileError("");
-                      }}
-                    >
-                      <Pencil size={14} /> Edit profile
-                    </button>
-                    {isSupabaseConfigured && (
-                      <AsyncActionButton
-                        className="secondary-button"
-                        type="button"
-                        disabled={
-                          apprenticeInviteBusy || !selectedApprentice.userId
-                        }
-                        onClick={() =>
-                          createApprenticeResetLink(selectedApprentice)
-                        }
-                        pendingLabel="Creating reset link…"
-                      >
-                        <KeyRound size={14} /> Reset login
-                      </AsyncActionButton>
-                    )}
-                    <AsyncActionButton
-                      className="secondary-button apprentice-delete-button"
-                      type="button"
-                      disabled={apprenticeDeleteBusy}
-                      onClick={() => deleteApprentice(selectedApprentice)}
-                      pendingLabel="Deleting apprentice…"
-                    >
-                      <Trash2 size={14} />
-                      {apprenticeDeleteBusy ? "Deleting…" : "Delete apprentice"}
-                    </AsyncActionButton>
-                  </div>
-                  {selectedApprentice.notes && (
-                    <p className="apprentice-profile-notes">
-                      <strong>Profile notes</strong>
-                      {selectedApprentice.notes}
-                    </p>
-                  )}
-
-                  {apprenticeAction && (
-                    <section
-                      className="apprentice-action-panel"
-                      aria-label={
-                        apprenticeAction === "profile"
-                          ? "Edit apprentice profile"
-                          : `Record apprentice ${apprenticeAction}`
-                      }
-                    >
-                      <div className="apprentice-action-heading">
-                        <h3>
-                          {apprenticeAction === "hours"
-                            ? "Log training hours"
-                            : apprenticeAction === "skill"
-                              ? "Update skill progress"
-                              : apprenticeAction === "attendance"
-                                ? "Record attendance"
-                                : apprenticeAction === "leave"
-                                  ? "Record leave"
-                                  : "Edit apprentice profile"}
-                        </h3>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label="Close form"
-                          onClick={() => {
-                            setApprenticeAction(null);
-                            setApprenticeProfileError("");
-                          }}
-                        >
-                          <X size={15} />
-                        </button>
-                      </div>
-                      {apprenticeAction === "profile" ? (
-                        <AsyncForm onSubmit={saveApprenticeProfile} pendingLabel="Saving profile…">
-                          <label>
-                            Phone number
-                            <input
-                              value={selectedApprentice.phone || ""}
-                              readOnly
-                            />
-                          </label>
-                          <label>
-                            Focus area
-                            <input
-                              name="focus"
-                              defaultValue={selectedApprentice.focus}
-                              required
-                              maxLength={80}
-                            />
-                          </label>
-                          <label>
-                            Overall skill level
-                            <select
-                              className="form-select"
-                              name="level"
-                              defaultValue={selectedApprentice.level}
-                            >
-                              <option>Beginner</option>
-                              <option>Intermediate</option>
-                              <option>Advanced</option>
-                            </select>
-                          </label>
-                          <label>
-                            Profile notes
-                            <textarea
-                              name="notes"
-                              defaultValue={selectedApprentice.notes ?? ""}
-                              maxLength={1000}
-                              placeholder="Training goals, support needs, or profile notes"
-                            />
-                          </label>
-                          {apprenticeProfileError && (
-                            <p className="payment-form-error" role="alert">
-                              {apprenticeProfileError}
-                            </p>
-                          )}
-                          <button className="primary-button" type="submit">
-                            Save profile
-                          </button>
-                        </AsyncForm>
-                      ) : (
-                        <AsyncForm onSubmit={saveApprenticeTrainingRecord} pendingLabel="Saving record…">
-                          <label>
-                            Date
-                            <input
-                              type="date"
-                              name="date"
-                              defaultValue={dateKey(new Date())}
-                              required
-                            />
-                          </label>
-                          {apprenticeAction === "hours" && (
-                            <>
-                              <label>
-                                Hours worked
-                                <input
-                                  type="number"
-                                  name="hours"
-                                  min="0.25"
-                                  max="24"
-                                  step="0.25"
-                                  placeholder="e.g. 4"
-                                  required
-                                />
-                              </label>
-                              <label>
-                                Training activity
-                                <input
-                                  name="activity"
-                                  maxLength={120}
-                                  placeholder="e.g. Drafting a bodice pattern"
-                                  required
-                                />
-                              </label>
-                            </>
-                          )}
-                          {apprenticeAction === "skill" && (
-                            <>
-                              <label>
-                                Skill
-                                <input
-                                  name="skillName"
-                                  maxLength={80}
-                                  placeholder="e.g. Sleeve setting"
-                                  required
-                                />
-                              </label>
-                              <label>
-                                Progress level
-                                <select
-                                  className="form-select"
-                                  name="skillLevel"
-                                  defaultValue="Learning"
-                                >
-                                  <option>Learning</option>
-                                  <option>Confident</option>
-                                </select>
-                              </label>
-                            </>
-                          )}
-                          {apprenticeAction === "attendance" && (
-                            <label>
-                              Attendance
-                              <select
-                                className="form-select"
-                                name="attendanceStatus"
-                                defaultValue="Present"
-                              >
-                                <option>Present</option>
-                                <option>Late</option>
-                                <option>Absent</option>
-                              </select>
-                            </label>
-                          )}
-                          {apprenticeAction === "leave" && (
-                            <label>
-                              Expected return date
-                              <input type="date" name="leaveEndDate" />
-                            </label>
-                          )}
-                          <label>
-                            Notes (optional)
-                            <textarea
-                              name="notes"
-                              maxLength={500}
-                              placeholder={
-                                apprenticeAction === "leave"
-                                  ? "Reason or handover details"
-                                  : "Add a brief note"
-                              }
-                            />
-                          </label>
-                          {apprenticeProfileError && (
-                            <p className="payment-form-error" role="alert">
-                              {apprenticeProfileError}
-                            </p>
-                          )}
-                          <div className="modal-actions">
-                            <button
-                              className="secondary-button"
-                              type="button"
-                              onClick={() => {
-                                setApprenticeAction(null);
-                                setApprenticeProfileError("");
-                              }}
-                            >
-                              Cancel
-                            </button>
-                            <button className="primary-button" type="submit">
-                              Save record
-                            </button>
-                          </div>
-                        </AsyncForm>
-                      )}
-                    </section>
-                  )}
-
-                  <section className="apprentice-detail-section">
-                    <div className="apprentice-section-heading">
-                      <h3>Linked tasks & orders</h3>
-                      <span>
-                        {
-                          selectedApprenticeTasks.filter(
-                            (task) => task.status !== "Done",
-                          ).length
-                        }{" "}
-                        open
-                      </span>
-                    </div>
-                    {selectedApprenticeTasks.length ? (
-                      <ul className="apprentice-record-list">
-                        {selectedApprenticeTasks.slice(0, 5).map((task) => (
-                          <li key={task.id}>
-                            <div>
-                              <strong>{task.title}</strong>
-                              <small>
-                                {task.orderId ? (
-                                  <button
-                                    className="apprentice-order-link"
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedApprenticeId(null);
-                                      setOrderSearch(task.orderId);
-                                      setActivePage("Orders");
-                                    }}
-                                  >
-                                    Open order {task.orderId}
-                                  </button>
-                                ) : (
-                                  `General task · ${task.dueDate}`
-                                )}
-                              </small>
-                            </div>
-                            <button
-                              className="secondary-button apprentice-task-link"
-                              type="button"
-                              onClick={() => {
-                                setSelectedApprenticeId(null);
-                                setTaskSearch(task.title);
-                                setActivePage("Tasks");
-                              }}
-                            >
-                              Open task
-                            </button>
-                            <span
-                              className={`task-status ${task.status.toLowerCase().replace(" ", "-")}`}
-                            >
-                              {task.status}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="apprentice-empty-note">
-                        No linked tasks yet. Assign a task to connect work to an
-                        order.
-                      </p>
-                    )}
-                    {selectedApprenticeTasks.some((task) => task.orderId) && (
-                      <p className="apprentice-linked-order-note">
-                        Related order links are maintained in the Tasks and
-                        Orders pages.
-                      </p>
-                    )}
-                  </section>
-
-                  <section className="apprentice-detail-section">
-                    <div className="apprentice-section-heading">
-                      <h3>Task progress activity</h3>
-                      <span>
-                        {
-                          taskUpdates.filter((update) =>
-                            selectedApprenticeTasks.some(
-                              (task) => task.dbId === update.taskId,
-                            ),
-                          ).length
-                        }{" "}
-                        updates
-                      </span>
-                    </div>
-                    {taskUpdates
-                      .filter((update) =>
-                        selectedApprenticeTasks.some(
-                          (task) => task.dbId === update.taskId,
-                        ),
-                      )
-                      .slice(0, 8).length ? (
-                      <ul className="apprentice-record-list">
-                        {taskUpdates
-                          .filter((update) =>
-                            selectedApprenticeTasks.some(
-                              (task) => task.dbId === update.taskId,
-                            ),
-                          )
-                          .slice(0, 8)
-                          .map((update) => (
-                            <li key={update.id}>
-                              <div>
-                                <strong>
-                                  {
-                                    selectedApprenticeTasks.find(
-                                      (task) => task.dbId === update.taskId,
-                                    )?.title
-                                  }
-                                  : {update.newStatus}
-                                </strong>
-                                <small>
-                                  {update.comment ||
-                                    `${update.actor} updated the task`}{" "}
-                                  ·{" "}
-                                  {new Date(update.createdAt).toLocaleString()}
-                                </small>
-                              </div>
-                              <span className="apprentice-record-kind">
-                                Task
-                              </span>
-                            </li>
-                          ))}
-                      </ul>
-                    ) : (
-                      <p className="apprentice-empty-note">
-                        Task acceptances and progress updates will appear here.
-                      </p>
-                    )}
-                  </section>
-
-                  <section className="apprentice-detail-section">
-                    <div className="apprentice-section-heading">
-                      <h3>Skill progression</h3>
-                      <span>
-                        {
-                          selectedApprenticeRecords.filter(
-                            (record) => record.kind === "skill",
-                          ).length
-                        }{" "}
-                        updates
-                      </span>
-                    </div>
-                    {selectedApprenticeRecords.some(
-                      (record) => record.kind === "skill",
-                    ) ? (
-                      <ul className="apprentice-record-list">
-                        {selectedApprenticeRecords
-                          .filter((record) => record.kind === "skill")
-                          .slice(0, 6)
-                          .map((record) => (
-                            <li key={record.id}>
-                              <div>
-                                <strong>{record.skillName}</strong>
-                                <small>
-                                  {record.date}
-                                  {record.notes ? ` · ${record.notes}` : ""}
-                                </small>
-                              </div>
-                              <span
-                                className={`skill-level ${(record.skillLevel ?? "Learning").toLowerCase()}`}
-                              >
-                                {record.skillLevel}
-                              </span>
-                            </li>
-                          ))}
-                      </ul>
-                    ) : (
-                      <p className="apprentice-empty-note">
-                        No skills tracked yet. Add a skill update as progress is
-                        demonstrated.
-                      </p>
-                    )}
-                  </section>
-
-                  <section className="apprentice-detail-section">
-                    <div className="apprentice-section-heading">
-                      <h3>Training, attendance & leave history</h3>
-                      <span>{selectedApprenticeRecords.length} records</span>
-                    </div>
-                    {selectedApprenticeRecords.length ? (
-                      <ul className="apprentice-record-list">
-                        {selectedApprenticeRecords.slice(0, 8).map((record) => (
-                          <li key={record.id}>
-                            <div>
-                              <strong>
-                                {record.kind === "hours"
-                                  ? `${record.hours} hours · ${record.activity}`
-                                  : record.kind === "attendance"
-                                    ? record.attendanceStatus
-                                    : record.kind === "leave"
-                                      ? `Leave${record.leaveEndDate ? ` until ${record.leaveEndDate}` : ""}`
-                                      : `${record.skillName} · ${record.skillLevel}`}
-                              </strong>
-                              <small>
-                                {record.date}
-                                {record.notes ? ` · ${record.notes}` : ""}
-                              </small>
-                            </div>
-                            <span className="apprentice-record-kind">
-                              {record.kind}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="apprentice-empty-note">
-                        No training or attendance records yet.
-                      </p>
-                    )}
-                  </section>
-                  <div className="modal-actions">
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => {
-                        setSelectedApprenticeId(null);
-                        setApprenticeAction(null);
-                      }}
-                    >
-                      Close
-                    </button>
-                  </div>
                 </section>
               </div>
             )}
@@ -14294,7 +10843,7 @@ function App() {
           <span>Orders</span>
         </button>
         <button
-          className={`${isMoreMenuOpen || ["Calendar", "Cloth Gallery", "Measurements", "Apprentices", "Tasks", "Payments", "Reports", "Settings", "Notifications", "Help"].includes(activePage) ? "selected" : ""}`}
+          className={`${isMoreMenuOpen || ["Calendar", "Cloth Gallery", "Measurements", "Payments", "Reports", "Settings", "Notifications", "Help"].includes(activePage) ? "selected" : ""}`}
           type="button"
           aria-expanded={isMoreMenuOpen}
           aria-controls="mobile-more-menu"
@@ -14334,8 +10883,6 @@ function App() {
               { label: "Calendar", icon: CalendarDays },
               { label: "Cloth Gallery", icon: Images },
               { label: "Measurements", icon: Ruler },
-              { label: "Apprentices", icon: UserRound },
-              { label: "Tasks", icon: ListChecks },
               { label: "Payments", icon: CreditCard },
               { label: "Reports", icon: BarChart3 },
               { label: "Settings", icon: Settings },
@@ -14751,18 +11298,6 @@ function App() {
               >
                 <CreditCard size={14} />{" "}
                 {selectedOrderBalance > 0 ? "Record payment" : "Paid in full"}
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => {
-                  setTaskOrderPrefill(selectedOrder.id);
-                  setSelectedOrderId(null);
-                  setActivePage("Tasks");
-                  setIsTaskFormOpen(true);
-                }}
-              >
-                <ListChecks size={14} /> Add task
               </button>
             </div>
             <div className="modal-actions">

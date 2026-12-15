@@ -3,8 +3,6 @@ import { loadCachedWorkspace, saveCachedWorkspace } from './offline-cache'
 
 type Row = Record<string, unknown>
 type PaymentMethod = 'Cash' | 'Mobile Money' | 'Bank Transfer' | 'Other'
-type TaskPriority = 'High' | 'Medium' | 'Low'
-
 export type WorkspaceCustomer = {
   id: string
   dbId: string
@@ -62,64 +60,6 @@ export type WorkspacePaymentTransaction = {
   status: 'Confirmed' | 'Pending'
 }
 
-export type WorkspaceTask = {
-  id: string
-  dbId?: string
-  orderUuid?: string
-  assigneeId?: string
-  title: string
-  description?: string
-  checklist: Array<{ id: string; label: string; completed: boolean }>
-  referencePhotos?: Array<{ url: string; caption: string; kind: 'garment' | 'style' }>
-  assignee: string
-  orderId: string
-  dueDate: string
-  priority: 'High' | 'Medium' | 'Low'
-  status: 'To do' | 'Accepted' | 'In progress' | 'Review' | 'Revision requested' | 'Done'
-}
-
-export type WorkspaceTaskChecklistItem = { id: string; label: string; completed: boolean }
-
-export type WorkspaceTaskUpdate = {
-  id: string
-  taskId: string
-  updatedBy: string
-  actor: string
-  previousStatus: string
-  newStatus: string
-  comment: string
-  createdAt: string
-}
-
-export type WorkspaceApprentice = {
-  id: string
-  userId: string
-  name: string
-  email: string
-  phone: string
-  focus: string
-  level: string
-  hours: number
-  joined: string
-  assignment: string
-  status: 'Active' | 'On leave' | 'Completed'
-  notes: string
-}
-
-export type WorkspaceApprenticeTrainingRecord = {
-  id: string
-  apprenticeId: string
-  kind: 'hours' | 'skill' | 'attendance' | 'leave'
-  date: string
-  hours?: number
-  activity?: string
-  skillName?: string
-  skillLevel?: 'Learning' | 'Confident'
-  attendanceStatus?: 'Present' | 'Late' | 'Absent'
-  leaveEndDate?: string
-  notes?: string
-}
-
 export type WorkspaceMeasurement = {
   id: string
   customerId: string
@@ -149,7 +89,6 @@ export type WorkspaceShopSettings = {
   currency: 'GHS' | 'USD'
   measurements: 'Inches' | 'Centimeters'
   notifications: {
-    dueTasks: boolean
     paymentReceived: boolean
     deliveryReminders: boolean
     weeklySummary: boolean
@@ -161,16 +100,10 @@ export type WorkspaceData = {
   orders: WorkspaceOrder[]
   payments: WorkspacePayment[]
   paymentTransactions: WorkspacePaymentTransaction[]
-  tasks: WorkspaceTask[]
-  taskUpdates: WorkspaceTaskUpdate[]
-  apprentices: WorkspaceApprentice[]
-  apprenticeTrainingRecords: WorkspaceApprenticeTrainingRecord[]
-  availableApprenticeProfiles: Array<{ userId: string; name: string; email: string; phone: string }>
   measurements: WorkspaceMeasurement[]
   measurementPresets: Record<string, string[]>
   measurementPresetClothAmounts: Record<string, number>
   userRole: string
-  passwordSetupRequired: boolean
   customerNotes: WorkspaceCustomerNote[]
   measurementCategoryCounts: Record<string, number>
   shopSettings: WorkspaceShopSettings | null
@@ -178,16 +111,6 @@ export type WorkspaceData = {
 
 function asRows(data: unknown): Row[] {
   return Array.isArray(data) ? data as Row[] : []
-}
-
-function taskChecklist(value: unknown): WorkspaceTaskChecklistItem[] {
-  if (!Array.isArray(value)) return []
-  return value.filter((item): item is WorkspaceTaskChecklistItem =>
-    Boolean(item) && typeof item === 'object'
-    && 'id' in item && typeof item.id === 'string'
-    && 'label' in item && typeof item.label === 'string'
-    && 'completed' in item && typeof item.completed === 'boolean',
-  )
 }
 
 function text(row: Row, key: string, fallback = ''): string {
@@ -247,28 +170,6 @@ function orderStatusFromDatabase(status: string): WorkspaceOrder['status'] {
     cancelled: 'Completed',
   }
   return statuses[status] ?? 'Pending'
-}
-
-function taskStatusFromDatabase(status: string): WorkspaceTask['status'] {
-  if (status === 'accepted') return 'Accepted'
-  if (status === 'in_progress') return 'In progress'
-  if (status === 'submitted_for_review') return 'Review'
-  if (status === 'revision_required') return 'Revision requested'
-  if (['approved', 'completed', 'cancelled'].includes(status)) return 'Done'
-  return 'To do'
-}
-
-function taskUpdateStatusLabel(status: string): string {
-  return {
-    assigned: 'Assigned',
-    accepted: 'Accepted',
-    in_progress: 'In progress',
-    submitted_for_review: 'Submitted for review',
-    revision_required: 'Revision requested',
-    approved: 'Approved',
-    completed: 'Completed',
-    cancelled: 'Cancelled',
-  }[status] ?? status
 }
 
 async function resolveCustomerPhoto(path: string): Promise<string> {
@@ -373,166 +274,6 @@ function getMeasurementPhotoPaths(sessions: Row[]): string[] {
   ])
 }
 
-async function attachTaskReferencePhotos(
-  tasks: WorkspaceTask[],
-  ordersById: Map<string, Row>,
-  sessions: Row[],
-  signedPhotoUrls: Map<string, string>,
-): Promise<WorkspaceTask[]> {
-  const sortedSessions = [...sessions].sort((first, second) =>
-    text(second, 'measurement_date').localeCompare(text(first, 'measurement_date')),
-  )
-  return Promise.all(tasks.map(async (task) => {
-    const order = ordersById.get(task.dbId ?? '')
-    const customerId = order ? text(order, 'customer_id') : ''
-    if (!customerId) return task
-    const matchingSessions = sortedSessions.filter((session) => text(session, 'customer_id') === customerId)
-    const orderCategory = categoryIdForGarment(text(order ?? {}, 'garment_type'))
-    const session = matchingSessions.find((candidate) => categoryIdForGarment(text(candidate, 'garment_type')) === orderCategory)
-      ?? matchingSessions[0]
-    if (!session) return task
-
-    const garmentPaths = Array.isArray(session.garment_photo_paths)
-      ? session.garment_photo_paths.filter((path): path is string => typeof path === 'string')
-      : []
-    const stylePaths = Array.isArray(session.style_photo_paths)
-      ? session.style_photo_paths.filter((path): path is string => typeof path === 'string')
-      : []
-    const referencePhotos = await Promise.all([
-      ...garmentPaths.map(async (path, index) => ({
-        url: getSignedPhotoUrl(path, signedPhotoUrls),
-        caption: `Garment reference ${index + 1}`,
-        kind: 'garment' as const,
-      })),
-      ...stylePaths.map(async (path, index) => ({
-        url: getSignedPhotoUrl(path, signedPhotoUrls),
-        caption: `Style reference ${index + 1}`,
-        kind: 'style' as const,
-      })),
-    ])
-    return { ...task, referencePhotos }
-  }))
-}
-
-function emptyWorkspaceData(userRole: string, passwordSetupRequired: boolean): WorkspaceData {
-  return {
-    customers: [],
-    orders: [],
-    payments: [],
-    paymentTransactions: [],
-    tasks: [],
-    taskUpdates: [],
-    apprentices: [],
-    apprenticeTrainingRecords: [],
-    availableApprenticeProfiles: [],
-    measurements: [],
-    measurementPresets: {},
-    measurementPresetClothAmounts: {},
-    userRole,
-    passwordSetupRequired,
-    customerNotes: [],
-    measurementCategoryCounts: {},
-    shopSettings: null,
-  }
-}
-
-async function loadApprenticeWorkspace(profile: Row, passwordSetupRequired: boolean): Promise<WorkspaceData> {
-  const client = requireSupabase()
-  const userId = text(profile, 'id')
-  const [apprenticeResult, tasksResult, updatesResult] = await Promise.all([
-    client.from('apprentice_profiles')
-      .select('user_id,start_date,skill_level,specialization,status,notes')
-      .eq('user_id', userId)
-      .maybeSingle(),
-    client.from('tasks')
-      .select('id,order_id,title,description,checklist,assigned_to,priority,status,deadline')
-      .eq('assigned_to', userId)
-      .order('deadline', { ascending: true, nullsFirst: false }),
-    client.from('task_updates')
-      .select('id,task_id,updated_by,previous_status,new_status,comment,created_at')
-      .order('created_at', { ascending: false }),
-  ])
-  for (const result of [apprenticeResult, tasksResult, updatesResult]) {
-    if (result.error) throw result.error
-  }
-  if (!apprenticeResult.data) throw new Error('This apprentice account is not linked to an active training profile.')
-  const apprenticeRow = apprenticeResult.data as Row
-  const apprenticeStatus = text(apprenticeRow, 'status')
-  if (!['active', 'on_leave'].includes(apprenticeStatus) || profile.is_active !== true) {
-    throw new Error('This apprentice account is inactive. Contact the shop owner for access.')
-  }
-  const taskRows = asRows(tasksResult.data)
-  const orderIds = [...new Set(taskRows.map((row) => text(row, 'order_id')).filter(Boolean))]
-  let orderById = new Map<string, Row>()
-  if (orderIds.length) {
-    const { data, error } = await client.from('orders')
-      .select('id,order_number,customer_id,garment_type')
-      .in('id', orderIds)
-    if (error) throw error
-    orderById = new Map(asRows(data).map((row) => [text(row, 'id'), row]))
-  }
-  const customerIds = [...new Set([...orderById.values()].map((row) => text(row, 'customer_id')).filter(Boolean))]
-  let taskReferenceSessions: Row[] = []
-  if (customerIds.length) {
-    const { data, error } = await client.from('measurement_sessions')
-      .select('customer_id,garment_type,measurement_date,garment_photo_paths,style_photo_paths')
-      .in('customer_id', customerIds)
-      .order('measurement_date', { ascending: false })
-    if (error) throw error
-    taskReferenceSessions = asRows(data)
-  }
-  const signedPhotoUrls = await createSignedPhotoUrls(getMeasurementPhotoPaths(taskReferenceSessions))
-  const tasks: WorkspaceTask[] = taskRows.map((row) => {
-    const order = orderById.get(text(row, 'order_id'))
-    const orderNumber = order ? numeric(order, 'order_number') : 0
-    return {
-      id: `TSK-${text(row, 'id').slice(0, 8)}`,
-      dbId: text(row, 'id'),
-      orderUuid: text(row, 'order_id'),
-      assigneeId: userId,
-      title: text(row, 'title', 'Task'),
-      description: text(row, 'description'),
-      checklist: taskChecklist(row.checklist),
-      assignee: text(profile, 'full_name', 'Apprentice'),
-      orderId: orderNumber ? `#ORD-${String(orderNumber).padStart(5, '0')}` : '',
-      dueDate: text(row, 'deadline'),
-      priority: ['urgent', 'high'].includes(text(row, 'priority')) ? 'High' : text(row, 'priority') === 'low' ? 'Low' : 'Medium',
-      status: taskStatusFromDatabase(text(row, 'status')),
-    }
-  })
-  const tasksWithReferences = await attachTaskReferencePhotos(tasks, orderById, taskReferenceSessions, signedPhotoUrls)
-  const taskUpdates: WorkspaceTaskUpdate[] = asRows(updatesResult.data).map((row) => ({
-    id: text(row, 'id'),
-    taskId: text(row, 'task_id'),
-    updatedBy: text(row, 'updated_by'),
-    actor: text(row, 'updated_by') === userId ? text(profile, 'full_name', 'Apprentice') : 'Shop owner',
-    previousStatus: taskUpdateStatusLabel(text(row, 'previous_status')),
-    newStatus: taskUpdateStatusLabel(text(row, 'new_status')),
-    comment: text(row, 'comment'),
-    createdAt: text(row, 'created_at'),
-  }))
-  const apprentice: WorkspaceApprentice = {
-    id: `APP-${userId.slice(0, 8)}`,
-    userId,
-    name: text(profile, 'full_name', 'Apprentice'),
-    email: text(profile, 'email'),
-    phone: text(profile, 'phone'),
-    focus: text(apprenticeRow, 'specialization', 'General tailoring'),
-    level: text(apprenticeRow, 'skill_level', 'beginner').replace(/^./, (letter) => letter.toUpperCase()),
-    hours: 0,
-    joined: formatDate(text(apprenticeRow, 'start_date')),
-    assignment: tasksWithReferences.find((task) => task.status !== 'Done')?.title ?? 'Not assigned',
-    status: apprenticeStatus === 'on_leave' ? 'On leave' : 'Active',
-    notes: text(apprenticeRow, 'notes'),
-  }
-  return {
-    ...emptyWorkspaceData('apprentice', passwordSetupRequired),
-    apprentices: [apprentice],
-    tasks: tasksWithReferences,
-    taskUpdates,
-  }
-}
-
 async function loadWorkspaceFromServer(
   onUserRoleResolved?: (role: string) => void,
 ): Promise<WorkspaceData | null> {
@@ -546,14 +287,8 @@ async function loadWorkspaceFromServer(
     .eq('id', userData.user.id)
     .single()
   if (ownProfileError) throw ownProfileError
-  const passwordSetupRequired = userData.user.app_metadata.password_setup_required === true
   const ownProfileRow = ownProfile as Row
   const userRole = text(ownProfileRow, 'role')
-  if (userRole === 'apprentice') {
-    const workspace = await loadApprenticeWorkspace(ownProfileRow, passwordSetupRequired)
-    onUserRoleResolved?.(workspace.userRole)
-    return workspace
-  }
   if (userRole !== 'owner' || ownProfileRow.is_active !== true) {
     throw new Error('This account does not have active shop-owner access.')
   }
@@ -561,13 +296,9 @@ async function loadWorkspaceFromServer(
 
   const results = await Promise.all([
     supabase.from('profiles').select('id,full_name,email,phone,role,is_active'),
-    supabase.from('apprentice_profiles').select('id,user_id,start_date,skill_level,specialization,status,notes'),
-    supabase.from('apprentice_training_records').select('id,apprentice_user_id,record_type,record_date,hours,activity,skill_name,skill_level,attendance_status,leave_end_date,notes').order('record_date', { ascending: false }).order('created_at', { ascending: false }),
     supabase.from('customers').select('id,customer_number,full_name,phone,whatsapp_number,email,address,gender,preferred_garment,photo_path').is('archived_at', null).order('created_at', { ascending: false }),
     supabase.from('orders').select('id,order_number,customer_id,garment_type,description,fabric_details,total_amount,delivery_date,status,quantity,unit_price,cloth_amount,discount_amount,created_at').order('created_at', { ascending: false }),
     supabase.from('payments').select('id,order_id,amount,payment_method,payment_date,status').neq('status', 'voided'),
-    supabase.from('tasks').select('id,order_id,title,description,checklist,assigned_to,priority,status,deadline'),
-    supabase.from('task_updates').select('id,task_id,updated_by,previous_status,new_status,comment,created_at').order('created_at', { ascending: false }),
     supabase.from('measurement_sessions').select('id,customer_id,garment_type,measurement_date,unit,previous_session_id,garment_photo_paths,style_photo_paths').order('measurement_date', { ascending: false }).order('created_at', { ascending: false }),
     supabase.from('measurement_values').select('measurement_session_id,field_name,value'),
     supabase.from('measurement_presets').select('category_id,field_names,default_cloth_amount'),
@@ -577,13 +308,11 @@ async function loadWorkspaceFromServer(
   const failed = results.find((result) => result.error)
   if (failed?.error) throw failed.error
 
-  const [profilesResult, apprenticeProfilesResult, apprenticeTrainingResult, customersResult, ordersResult, paymentsResult, tasksResult, taskUpdatesResult, sessionsResult, valuesResult, measurementPresetsResult, customerNotesResult, shopSettingsResult] = results
+  const [profilesResult, customersResult, ordersResult, paymentsResult, sessionsResult, valuesResult, measurementPresetsResult, customerNotesResult, shopSettingsResult] = results
   const profileRows = asRows(profilesResult.data)
-  const apprenticeTrainingRows = asRows(apprenticeTrainingResult.data)
   const customerRows = asRows(customersResult.data)
   const orderRows = asRows(ordersResult.data)
   const paymentRows = asRows(paymentsResult.data)
-  const taskRows = asRows(tasksResult.data)
   const sessionRows = asRows(sessionsResult.data)
   const valueRows = asRows(valuesResult.data)
   const measurementPresetRows = asRows(measurementPresetsResult.data)
@@ -642,7 +371,6 @@ async function loadWorkspaceFromServer(
     }
   })
   const ordersByUuid = new Map(orders.map((order) => [order.dbId, order]))
-  const rawOrdersByUuid = new Map(orderRows.map((order) => [text(order, 'id'), order]))
 
   const payments: WorkspacePayment[] = orders.map((order) => {
     const orderPayments = paymentRows
@@ -692,40 +420,6 @@ async function loadWorkspaceFromServer(
       }
     })
 
-  const apprenticesResult = asRows(apprenticeProfilesResult.data)
-  const linkedApprenticeIds = new Set(apprenticesResult.map((row) => text(row, 'user_id')))
-  const apprentices: WorkspaceApprentice[] = apprenticesResult.map((row, index) => {
-    const profile = profilesById.get(text(row, 'user_id'))
-    const storedStatus = text(row, 'status', 'active')
-    const effectiveStatus = storedStatus === 'active' && profile?.is_active === false
-      ? 'on_leave'
-      : storedStatus
-    return {
-      id: `APP-${String(index + 1).padStart(5, '0')}`,
-      userId: text(row, 'user_id'),
-      name: text(profile ?? {}, 'full_name', 'Apprentice'),
-      email: text(profile ?? {}, 'email'),
-      phone: text(profile ?? {}, 'phone'),
-      focus: text(row, 'specialization', 'General tailoring'),
-      level: text(row, 'skill_level', 'beginner').replace(/^./, (letter) => letter.toUpperCase()),
-      hours: 0,
-      joined: formatDate(text(row, 'start_date')),
-      assignment: 'Not assigned',
-      status: effectiveStatus
-        .replace('_', ' ')
-        .replace(/^./, (letter) => letter.toUpperCase()) as WorkspaceApprentice['status'],
-      notes: text(row, 'notes'),
-    }
-  })
-  const availableApprenticeProfiles = profileRows
-    .filter((row) => text(row, 'role') === 'apprentice' && !linkedApprenticeIds.has(text(row, 'id')))
-    .map((row) => ({
-      userId: text(row, 'id'),
-      name: text(row, 'full_name', 'Apprentice'),
-      email: text(row, 'email'),
-      phone: text(row, 'phone'),
-    }))
-
   const measurements: WorkspaceMeasurement[] = await Promise.all(sessionRows.map(async (session) => {
     const sessionValues = valueRows.filter((value) => text(value, 'measurement_session_id') === text(session, 'id'))
     const garmentPhotoPaths = Array.isArray(session.garment_photo_paths)
@@ -768,68 +462,6 @@ async function loadWorkspaceFromServer(
     }]
   })
 
-  const tasks: WorkspaceTask[] = taskRows.map((row) => {
-    const profile = profilesById.get(text(row, 'assigned_to'))
-    const order = ordersByUuid.get(text(row, 'order_id'))
-    const priority = text(row, 'priority')
-    return {
-      id: `TSK-${text(row, 'id').slice(0, 8)}`,
-      dbId: text(row, 'id'),
-      orderUuid: text(row, 'order_id'),
-      assigneeId: text(row, 'assigned_to'),
-      title: text(row, 'title', 'Task'),
-      description: text(row, 'description'),
-      checklist: taskChecklist(row.checklist),
-      assignee: text(profile ?? {}, 'full_name', 'Unassigned'),
-      orderId: order?.id ?? '',
-      dueDate: text(row, 'deadline'),
-      priority: priority === 'urgent' || priority === 'high' ? 'High' : priority === 'low' ? 'Low' : 'Medium',
-      status: taskStatusFromDatabase(text(row, 'status')),
-    }
-  })
-  const tasksWithReferences = await attachTaskReferencePhotos(tasks, rawOrdersByUuid, sessionRows, signedPhotoUrls)
-  const taskUpdates: WorkspaceTaskUpdate[] = asRows(taskUpdatesResult.data).map((row) => ({
-    id: text(row, 'id'),
-    taskId: text(row, 'task_id'),
-    updatedBy: text(row, 'updated_by'),
-    actor: text(profilesById.get(text(row, 'updated_by')) ?? {}, 'full_name', 'Shop user'),
-    previousStatus: taskUpdateStatusLabel(text(row, 'previous_status')),
-    newStatus: taskUpdateStatusLabel(text(row, 'new_status')),
-    comment: text(row, 'comment'),
-    createdAt: text(row, 'created_at'),
-  }))
-
-  const apprenticeTrainingRecords: WorkspaceApprenticeTrainingRecord[] = apprenticeTrainingRows.map((row) => ({
-    id: text(row, 'id'),
-    apprenticeId: text(row, 'apprentice_user_id'),
-    kind: text(row, 'record_type') as WorkspaceApprenticeTrainingRecord['kind'],
-    date: text(row, 'record_date'),
-    hours: numeric(row, 'hours', Number.NaN),
-    activity: text(row, 'activity') || undefined,
-    skillName: text(row, 'skill_name') || undefined,
-    skillLevel: ['learning', 'confident'].includes(text(row, 'skill_level'))
-      ? text(row, 'skill_level').replace(/^./, (letter) => letter.toUpperCase()) as WorkspaceApprenticeTrainingRecord['skillLevel']
-      : undefined,
-    attendanceStatus: ['present', 'late', 'absent'].includes(text(row, 'attendance_status'))
-      ? text(row, 'attendance_status').replace(/^./, (letter) => letter.toUpperCase()) as WorkspaceApprenticeTrainingRecord['attendanceStatus']
-      : undefined,
-    leaveEndDate: text(row, 'leave_end_date') || undefined,
-    notes: text(row, 'notes') || undefined,
-  }))
-  const monday = new Date()
-  monday.setHours(0, 0, 0, 0)
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
-  const mondayKey = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`
-  for (const apprentice of apprentices) {
-    const apprenticeRecords = apprenticeTrainingRecords.filter((record) => record.apprenticeId === apprentice.userId)
-    apprentice.hours = apprenticeRecords
-      .filter((record) => record.kind === 'hours' && record.date >= mondayKey)
-      .reduce((total, record) => total + (record.hours ?? 0), 0)
-    apprentice.assignment = tasks.find((task) =>
-      task.assignee === apprentice.name && task.status !== 'Done',
-    )?.title ?? 'Not assigned'
-  }
-
   const measurementCategoryCounts = measurements.reduce<Record<string, number>>((counts, measurement) => {
     counts[measurement.categoryId] = (counts[measurement.categoryId] ?? 0) + 1
     return counts
@@ -843,7 +475,6 @@ async function loadWorkspaceFromServer(
     currency: text(settingsRow, 'currency') === 'USD' ? 'USD' : 'GHS',
     measurements: text(settingsRow, 'measurement_unit') === 'cm' ? 'Centimeters' : 'Inches',
     notifications: {
-      dueTasks: notificationRow.dueTasks !== false,
       paymentReceived: notificationRow.paymentReceived !== false,
       deliveryReminders: notificationRow.deliveryReminders !== false,
       weeklySummary: notificationRow.weeklySummary === true,
@@ -855,16 +486,10 @@ async function loadWorkspaceFromServer(
     orders,
     payments,
     paymentTransactions,
-    tasks: tasksWithReferences,
-    taskUpdates,
-    apprentices,
-    apprenticeTrainingRecords,
-    availableApprenticeProfiles,
     measurements,
     measurementPresets,
     measurementPresetClothAmounts,
-    userRole: text(profilesById.get(userData.user.id) ?? {}, 'role'),
-    passwordSetupRequired,
+    userRole,
     customerNotes,
     measurementCategoryCounts,
     shopSettings,
@@ -1136,103 +761,6 @@ export async function createPaymentRecord(input: {
   }
 }
 
-const taskStatusToDatabase: Record<WorkspaceTask['status'], string> = {
-  'To do': 'assigned',
-  Accepted: 'accepted',
-  'In progress': 'in_progress',
-  Review: 'submitted_for_review',
-  'Revision requested': 'revision_required',
-  Done: 'completed',
-}
-
-export async function createTaskRecord(input: {
-  title: string
-  description?: string
-  checklist: WorkspaceTaskChecklistItem[]
-  assigneeId: string
-  orderId: string | null
-  dueDate: string
-  priority: TaskPriority
-}): Promise<string> {
-  const client = requireSupabase()
-  const priority = input.priority === 'Medium' ? 'normal' : input.priority.toLowerCase()
-  const { data, error } = await client.rpc('owner_create_apprentice_task_with_checklist', {
-    task_title: input.title,
-    task_description: input.description ?? null,
-    apprentice_user_id: input.assigneeId,
-    related_order_id: input.orderId,
-    task_deadline: input.dueDate,
-    task_priority: priority,
-    task_checklist: input.checklist,
-  })
-  if (error) throw error
-  return String(data)
-}
-
-export async function updateTaskRecordStatus(taskId: string, status: WorkspaceTask['status'], _previousStatus: WorkspaceTask['status'], comment = ''): Promise<void> {
-  const { error } = await requireSupabase().rpc('update_task_work_status', {
-    target_task_id: taskId,
-    target_status: taskStatusToDatabase[status],
-    update_comment: comment || null,
-  })
-  if (error) throw error
-}
-
-export async function updateTaskChecklistRecord(taskId: string, checklist: WorkspaceTaskChecklistItem[]): Promise<void> {
-  const { error } = await requireSupabase().rpc('update_task_checklist', {
-    target_task_id: taskId,
-    target_checklist: checklist,
-  })
-  if (error) throw error
-}
-
-export async function reviewTaskRecord(taskId: string, decision: 'approved' | 'revision_required', feedback: string): Promise<void> {
-  const { error } = await requireSupabase().rpc('review_apprentice_task', {
-    target_task_id: taskId,
-    review_decision: decision,
-    review_feedback: feedback || null,
-  })
-  if (error) throw error
-}
-
-async function invokeApprenticeAccess<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await requireSupabase().functions.invoke('apprentice-access', { body })
-  if (error) {
-    const context = 'context' in error ? error.context : null
-    if (context instanceof Response) {
-      const responseBody: unknown = await context.clone().json().catch(() => null)
-      if (
-        responseBody
-        && typeof responseBody === 'object'
-        && 'error' in responseBody
-        && typeof responseBody.error === 'string'
-      ) {
-        throw new Error(responseBody.error)
-      }
-    }
-    throw error
-  }
-  if (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string') {
-    throw new Error(data.error)
-  }
-  return data as T
-}
-
-export async function inviteApprenticeAccount(input: {
-  fullName: string
-  email: string
-  phone: string
-  specialization: string
-  skillLevel: string
-  startDate: string
-}): Promise<{ userId: string; fullName: string; email: string; phone: string; actionLink: string }> {
-  return invokeApprenticeAccess({ action: 'invite', ...input })
-}
-
-export async function deleteApprenticeAccount(userId: string): Promise<void> {
-  await invokeApprenticeAccess<{ ok: boolean }>({ action: 'delete', userId })
-}
-
 export async function deleteOwnerAccount(password: string): Promise<void> {
   const { data, error } = await requireSupabase().functions.invoke('delete-owner-account', {
     body: { password, confirmation: 'DELETE MY SHOP' },
@@ -1255,14 +783,6 @@ export async function deleteOwnerAccount(password: string): Promise<void> {
   if (data && typeof data === 'object' && 'error' in data && typeof data.error === 'string') {
     throw new Error(data.error)
   }
-}
-
-export async function createApprenticePasswordResetLink(userId: string): Promise<{ actionLink: string; email: string }> {
-  return invokeApprenticeAccess({ action: 'password_reset', userId })
-}
-
-export async function completeApprenticePasswordSetup(): Promise<void> {
-  await invokeApprenticeAccess({ action: 'complete_password_setup' })
 }
 
 export async function createMeasurementRecord(input: {
@@ -1349,69 +869,6 @@ export async function saveMeasurementPresetRecord(categoryId: string, fieldNames
     updated_at: new Date().toISOString(),
   }, { onConflict: 'owner_id,category_id' })
   if (error) throw error
-}
-
-export async function createApprenticeRecord(input: {
-  userId: string
-  skillLevel: string
-  specialization: string
-  startDate?: string
-}): Promise<void> {
-  const client = requireSupabase()
-  const { error } = await client.from('apprentice_profiles').insert({
-    user_id: input.userId,
-    start_date: input.startDate || new Date().toISOString().slice(0, 10),
-    skill_level: input.skillLevel.toLowerCase(),
-    specialization: input.specialization,
-    status: 'active',
-  })
-  if (error) throw error
-}
-
-export async function updateApprenticeRecordStatus(userId: string, status: WorkspaceApprentice['status']): Promise<void> {
-  const client = requireSupabase()
-  const databaseStatus = status === 'On leave' ? 'on_leave' : status.toLowerCase()
-  const { error: apprenticeError } = await client
-    .from('apprentice_profiles')
-    .update({ status: databaseStatus })
-    .eq('user_id', userId)
-  if (apprenticeError) throw apprenticeError
-}
-
-export async function updateApprenticeProfileRecord(input: {
-  userId: string
-  skillLevel: string
-  specialization: string
-  notes: string
-}): Promise<void> {
-  const { error } = await requireSupabase().from('apprentice_profiles').update({
-    skill_level: input.skillLevel.toLowerCase(),
-    specialization: input.specialization,
-    notes: input.notes || null,
-  }).eq('user_id', input.userId)
-  if (error) throw error
-}
-
-export async function createApprenticeTrainingRecord(input: Omit<WorkspaceApprenticeTrainingRecord, 'id'>): Promise<WorkspaceApprenticeTrainingRecord> {
-  const client = requireSupabase()
-  const { data: userData, error: userError } = await client.auth.getUser()
-  if (userError) throw userError
-  if (!userData.user) throw new Error('Sign in again before recording apprentice training.')
-  const { data, error } = await client.from('apprentice_training_records').insert({
-    apprentice_user_id: input.apprenticeId,
-    record_type: input.kind,
-    record_date: input.date,
-    hours: input.hours ?? null,
-    activity: input.activity ?? null,
-    skill_name: input.skillName ?? null,
-    skill_level: input.skillLevel?.toLowerCase() ?? null,
-    attendance_status: input.attendanceStatus?.toLowerCase() ?? null,
-    leave_end_date: input.leaveEndDate ?? null,
-    notes: input.notes ?? null,
-    recorded_by: userData.user.id,
-  }).select('id').single()
-  if (error) throw error
-  return { ...input, id: text(data as Row, 'id') }
 }
 
 export async function saveShopSettingsRecord(settings: WorkspaceShopSettings): Promise<void> {

@@ -150,7 +150,7 @@ Deno.serve(async (request) => {
     return response({ error: 'This account does not own an active shop or have a pending deletion.' }, 403)
   }
 
-  const { data: apprenticeIds, error: prepareError } = await admin.rpc(
+  const { error: prepareError } = await admin.rpc(
     'prepare_owner_account_deletion',
     { target_owner_id: ownerId },
   )
@@ -167,7 +167,7 @@ Deno.serve(async (request) => {
     }, 500)
   }
 
-  const { data: finalizedApprenticeIds, error: finalizeError } = await admin.rpc(
+  const { error: finalizeError } = await admin.rpc(
     'finalize_owner_account_deletion',
     { target_owner_id: ownerId },
   )
@@ -177,20 +177,12 @@ Deno.serve(async (request) => {
     }, 500)
   }
 
-  const accountIds = Array.isArray(finalizedApprenticeIds)
-    ? finalizedApprenticeIds
-    : Array.isArray(apprenticeIds)
-      ? apprenticeIds
-      : []
   try {
-    for (const apprenticeId of accountIds) {
-      if (typeof apprenticeId === 'string') await deleteAuthUser(admin, apprenticeId)
-    }
     await deleteAuthUser(admin, ownerId)
   } catch (error) {
     return response({
       error: error instanceof Error
-        ? `${error.message} Shop data has been removed. Retry this action to finish deleting the login accounts.`
+        ? `${error.message} Shop data has been removed. Retry this action to finish deleting the login account.`
         : 'Shop data has been removed, but account deletion did not finish. Retry this action.',
     }, 500)
   }

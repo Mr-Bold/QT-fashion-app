@@ -14,7 +14,7 @@ create table public.profiles (
     full_name text not null,
     email text,
     phone text,
-    role text not null default 'apprentice'
+    role text not null default 'owner'
         check (role in ('owner', 'apprentice')),
     is_active boolean not null default true,
     created_at timestamptz not null default now(),
@@ -29,7 +29,7 @@ create table if not exists public.shop_settings (
     address text not null default '',
     currency text not null default 'GHS' check (currency in ('GHS', 'USD')),
     measurement_unit text not null default 'inches' check (measurement_unit in ('inches', 'cm')),
-    notifications jsonb not null default '{"dueTasks":true,"paymentReceived":true,"deliveryReminders":true,"weeklySummary":false}'::jsonb,
+    notifications jsonb not null default '{"paymentReceived":true,"deliveryReminders":true,"weeklySummary":false}'::jsonb,
     updated_at timestamptz not null default now()
 );
 

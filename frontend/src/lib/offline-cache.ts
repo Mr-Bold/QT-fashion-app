@@ -1,7 +1,7 @@
 import type { WorkspaceData } from "./workspace";
 
 const databaseName = "qt-fashion-offline";
-const databaseVersion = 1;
+const databaseVersion = 2;
 const workspaceStoreName = "workspaces";
 
 type CachedWorkspace = {
@@ -13,10 +13,46 @@ type CachedWorkspace = {
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(databaseName, databaseVersion);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const database = request.result;
       if (!database.objectStoreNames.contains(workspaceStoreName)) {
         database.createObjectStore(workspaceStoreName, { keyPath: "userId" });
+      }
+      if (event.oldVersion > 0) {
+        const store = request.transaction?.objectStore(workspaceStoreName);
+        const cursorRequest = store?.openCursor();
+        if (cursorRequest) {
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+
+            const cached = cursor.value as CachedWorkspace;
+            if (cached.data.userRole !== "owner") {
+              cursor.delete();
+              cursor.continue();
+              return;
+            }
+            const data = { ...cached.data } as WorkspaceData & Record<string, unknown>;
+            delete data.tasks;
+            delete data.taskUpdates;
+            delete data.apprentices;
+            delete data.apprenticeTrainingRecords;
+            delete data.availableApprenticeProfiles;
+            delete data.passwordSetupRequired;
+            if (data.shopSettings) {
+              data.shopSettings = {
+                ...data.shopSettings,
+                notifications: {
+                  paymentReceived: data.shopSettings.notifications.paymentReceived,
+                  deliveryReminders: data.shopSettings.notifications.deliveryReminders,
+                  weeklySummary: data.shopSettings.notifications.weeklySummary,
+                },
+              };
+            }
+            cursor.update({ ...cached, data });
+            cursor.continue();
+          };
+        }
       }
     };
     request.onsuccess = () => resolve(request.result);
