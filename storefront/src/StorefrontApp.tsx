@@ -26,6 +26,8 @@ import {
   Store,
   UserRound,
   UsersRound,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
@@ -338,8 +340,11 @@ export function StorefrontApp() {
     return true;
   }
 
-  async function togglePostFlag(post: MomentPost, flag: "like" | "favorite") {
-    if (!supabase || !requireStorefrontAccount() || !session?.user) return;
+  async function togglePostFlag(
+    post: MomentPost,
+    flag: "like" | "favorite",
+  ): Promise<boolean> {
+    if (!supabase || !requireStorefrontAccount() || !session?.user) return false;
     const isActive = flag === "like" ? post.viewer_liked : post.viewer_favorited;
     const table =
       flag === "like" ? "owner_moment_post_likes" : "owner_moment_post_favorites";
@@ -357,7 +362,7 @@ export function StorefrontApp() {
     const { error } = await request;
     if (error) {
       showError(`Could not update this post: ${error.message}`);
-      return;
+      return false;
     }
     setPosts((current) =>
       current.map((item) =>
@@ -372,6 +377,7 @@ export function StorefrontApp() {
             },
       ),
     );
+    return true;
   }
 
   async function toggleFollow(post: MomentPost) {
@@ -581,7 +587,7 @@ export function StorefrontApp() {
             loadingMore={loadingMore}
             hasMore={hasMore}
             onLoadMore={() => void fetchFeed(pageOffset + 40, true)}
-            onLike={(post) => void togglePostFlag(post, "like")}
+            onLike={(post) => togglePostFlag(post, "like")}
             onFavorite={(post) => void togglePostFlag(post, "favorite")}
             onFollow={(post) => void toggleFollow(post)}
             onComments={setCommentsPost}
@@ -648,7 +654,7 @@ export function StorefrontApp() {
               loadingMore={loadingMore}
               hasMore={hasMore}
               onLoadMore={() => void fetchFeed(pageOffset + 40, true)}
-              onLike={(post) => void togglePostFlag(post, "like")}
+              onLike={(post) => togglePostFlag(post, "like")}
               onFavorite={(post) => void togglePostFlag(post, "favorite")}
               onFollow={(post) => void toggleFollow(post)}
               onComments={setCommentsPost}
@@ -768,7 +774,7 @@ function FeedContent({
   loadingMore: boolean;
   hasMore: boolean;
   onLoadMore: () => void;
-  onLike: (post: MomentPost) => void;
+  onLike: (post: MomentPost) => Promise<boolean>;
   onFavorite: (post: MomentPost) => void;
   onFollow: (post: MomentPost) => void;
   onComments: (post: MomentPost) => void;
@@ -824,7 +830,7 @@ function ReelCard({
   onSearchTag,
 }: {
   post: MomentPost;
-  onLike: () => void;
+  onLike: () => Promise<boolean>;
   onFavorite: () => void;
   onFollow: () => void;
   onComments: () => void;
@@ -836,7 +842,51 @@ function ReelCard({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [inView, setInView] = useState(false);
   const [playBlocked, setPlayBlocked] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
+  const [showLikeBurst, setShowLikeBurst] = useState(false);
+  const [likeBurstKey, setLikeBurstKey] = useState(0);
+  const likeBurstTimer = useRef<number | null>(null);
   const media = post.media[0];
+
+  useEffect(
+    () => () => {
+      if (likeBurstTimer.current !== null) {
+        window.clearTimeout(likeBurstTimer.current);
+      }
+    },
+    [],
+  );
+
+  async function handleLike() {
+    const isAddingLike = !post.viewer_liked;
+    const updated = await onLike();
+    if (!updated || !isAddingLike) return;
+
+    if (likeBurstTimer.current !== null) {
+      window.clearTimeout(likeBurstTimer.current);
+    }
+    setLikeBurstKey((current) => current + 1);
+    setShowLikeBurst(true);
+    likeBurstTimer.current = window.setTimeout(
+      () => setShowLikeBurst(false),
+      1400,
+    );
+  }
+
+  function toggleVideoSound() {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const nextMuted = !isMuted;
+    video.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (!nextMuted) {
+      void video.play().then(
+        () => setPlayBlocked(false),
+        () => setPlayBlocked(true),
+      );
+    }
+  }
 
   useEffect(() => {
     if (!cardRef.current) return;
@@ -869,11 +919,21 @@ function ReelCard({
             <video
               ref={videoRef}
               src={mediaUrl(media.public_storage_path)}
-              muted
+              muted={isMuted}
               loop
               playsInline
               preload="metadata"
             />
+            <button
+              className="video-sound-toggle"
+              type="button"
+              aria-label={isMuted ? "Turn video sound on" : "Mute video"}
+              aria-pressed={!isMuted}
+              onClick={toggleVideoSound}
+            >
+              {isMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+              <span>{isMuted ? "Sound off" : "Sound on"}</span>
+            </button>
             {playBlocked && (
               <button
                 className="video-play-button"
@@ -892,6 +952,15 @@ function ReelCard({
         ) : media ? (
           <img src={mediaUrl(media.public_storage_path)} alt={post.caption || `A look from ${post.owner_name}`} loading="lazy" />
         ) : null}
+        {showLikeBurst && (
+          <span
+            key={likeBurstKey}
+            className="like-burst"
+            aria-hidden="true"
+          >
+            ❤️
+          </span>
+        )}
         <div className="reel-scrim" />
         <div className="reel-content">
           <a className="reel-shop-link" href={`/moments/${encodeURIComponent(post.owner_slug)}`}>
@@ -919,7 +988,7 @@ function ReelCard({
           </div>
         </div>
         <div className="reel-actions">
-          <button className={post.viewer_liked ? "is-liked" : ""} type="button" aria-label={post.viewer_liked ? "Unlike post" : "Like post"} onClick={onLike}>
+          <button className={post.viewer_liked ? "is-liked" : ""} type="button" aria-label={post.viewer_liked ? "Unlike post" : "Like post"} onClick={() => void handleLike()}>
             <Heart size={22} fill={post.viewer_liked ? "currentColor" : "none"} />
             <span>{formatCount(post.like_count)}</span>
           </button>
