@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config frontend/vite.config.ts",
+    "dev:storefront": "vite --config storefront/vite.config.ts",
     "build": "tsc -b frontend/tsconfig.json && vite --config frontend/vite.config.ts build",
-    "lint": "oxlint frontend/src",
+    "build:storefront": "tsc --noEmit -p storefront/tsconfig.json && vite --config storefront/vite.config.ts build",
+    "lint": "oxlint frontend/src storefront/src",
     "preview": "vite --config frontend/vite.config.ts preview",
+    "preview:storefront": "vite --config storefront/vite.config.ts preview",
     "start": "node scripts/start-preview.js"
   },
   "dependencies": {

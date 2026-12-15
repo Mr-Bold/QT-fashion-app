@@ -81,6 +81,7 @@
 .moments-create-card,
 .moments-connection-card,
 .moments-page-profile,
+.moments-contact-inbox,
 .moments-post-card {
   padding: 21px;
 }
@@ -506,6 +507,125 @@
 
 .moments-profile-form .primary-button {
   justify-self: start;
+}
+
+.moments-contact-toggle {
+  display: flex !important;
+  align-items: center;
+  gap: 9px !important;
+  color: #555164 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+}
+
+.moments-contact-toggle input {
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: #843c88;
+}
+
+.moments-inbox-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.moments-inbox-heading h3 {
+  margin: 0;
+  color: #29253c;
+  font-size: 15px;
+}
+
+.moments-inbox-heading > span {
+  min-width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #6d3d79;
+  background: #f2eaf5;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.moments-inbox-list {
+  display: grid;
+  gap: 10px;
+}
+
+.moments-inbox-message {
+  padding: 12px;
+  border: 1px solid #e8e5ec;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.moments-inbox-message.new {
+  border-color: #ddc9e3;
+  background: #fdfaff;
+}
+
+.moments-inbox-message-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.moments-inbox-message-heading strong {
+  color: #3a354b;
+  font-size: 11px;
+}
+
+.moments-inbox-message-heading time {
+  flex: 0 0 auto;
+  color: #898698;
+  font-size: 9px;
+}
+
+.moments-inbox-message > a {
+  margin-top: 4px;
+  display: inline-block;
+  color: #7f3b88;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.moments-inbox-message > p {
+  margin: 9px 0;
+  color: #555164;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.moments-inbox-message > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  color: #34734f;
+  background: #eef7f0;
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.moments-inbox-message > button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.moments-message-handled {
+  color: #7d827b;
+  font-size: 9px;
 }
 
 .moments-slug-input {
