@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 
 const root = document.getElementById('root')!
-const isStorefrontPage = /^\/(?:moments|shop)\/[a-z0-9-]+\/?$/i.test(
-  window.location.pathname,
-)
+const isStorefrontPage =
+  /^\/(?:moments(?:\/[a-z0-9-]+)?|shop\/[a-z0-9-]+)\/?$/i.test(
+    window.location.pathname,
+  )
 
 async function renderApp() {
   if (isStorefrontPage) {

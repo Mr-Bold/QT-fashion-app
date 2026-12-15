@@ -406,7 +406,7 @@ export function StorefrontApp() {
   }
 
   async function sharePost(post: MomentPost) {
-    const url = `${window.location.origin}/shop/${encodeURIComponent(post.owner_slug)}`;
+    const url = `${window.location.origin}/moments/${encodeURIComponent(post.owner_slug)}`;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -461,7 +461,7 @@ export function StorefrontApp() {
   return (
     <div className="storefront-shell">
       <header className="storefront-header">
-        <a className="brand-lockup" href="/" aria-label="Fashion Connect home">
+        <a className="brand-lockup" href="/moments" aria-label="Fashion Connect home">
           <span className="brand-mark"><Clapperboard size={19} /></span>
           <span>fashion<span className="brand-light">connect</span></span>
         </a>
@@ -515,7 +515,7 @@ export function StorefrontApp() {
 
       {shopSlug ? (
         <main className="shop-page">
-          <a className="back-link" href="/"><ArrowLeft size={16} /> Discover</a>
+          <a className="back-link" href="/moments"><ArrowLeft size={16} /> Discover</a>
           {shopProfile ? (
             <section className="shop-profile-card">
               <div className="shop-avatar">{shopProfile.display_name.slice(0, 1).toUpperCase()}</div>
@@ -894,7 +894,7 @@ function ReelCard({
         ) : null}
         <div className="reel-scrim" />
         <div className="reel-content">
-          <a className="reel-shop-link" href={`/shop/${encodeURIComponent(post.owner_slug)}`}>
+          <a className="reel-shop-link" href={`/moments/${encodeURIComponent(post.owner_slug)}`}>
             <span className="reel-avatar">{post.owner_name.slice(0, 1).toUpperCase()}</span>
             <span>
               <strong>{post.owner_name}</strong>
