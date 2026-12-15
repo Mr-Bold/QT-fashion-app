@@ -123,7 +123,7 @@ function canUseStorefront(role: string) {
 
 function getShopSlug() {
   const [section, slug] = window.location.pathname.split("/").filter(Boolean);
-  if (section !== "shop" || !slug) return null;
+  if ((section !== "shop" && section !== "moments") || !slug) return null;
   try {
     return decodeURIComponent(slug);
   } catch {

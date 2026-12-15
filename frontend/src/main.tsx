@@ -1,13 +1,35 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+const root = document.getElementById('root')!
+const isStorefrontPage = /^\/(?:moments|shop)\/[a-z0-9-]+\/?$/i.test(
+  window.location.pathname,
 )
+
+async function renderApp() {
+  if (isStorefrontPage) {
+    const [{ StorefrontApp }] = await Promise.all([
+      import('../../storefront/src/StorefrontApp'),
+      import('../../storefront/src/storefront.css'),
+    ])
+    createRoot(root).render(
+      <StrictMode>
+        <StorefrontApp />
+      </StrictMode>,
+    )
+    return
+  }
+
+  const { default: App } = await import('./App.tsx')
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}
+
+void renderApp()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
