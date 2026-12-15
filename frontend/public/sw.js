@@ -1,4 +1,4 @@
-const CACHE_NAME = "qt-fashion-shell-v8";
+const CACHE_NAME = "qt-fashion-shell-v10";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

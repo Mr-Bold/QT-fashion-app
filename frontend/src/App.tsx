@@ -41,6 +41,10 @@ import {
   loadCachedWorkspace,
   removeCachedWorkspace,
 } from "./lib/offline-cache";
+import {
+  MomentsPage,
+  PublicMomentsPage,
+} from "./moments/MomentsPage";
 import type {
   WorkspaceCustomerNote,
   WorkspacePaymentTransaction,
@@ -57,6 +61,7 @@ import {
   CircleHelp,
   ClipboardList,
   CreditCard,
+  Film,
   KeyRound,
   Activity,
   ChevronLeft,
@@ -89,6 +94,7 @@ import "./App.css";
 
 const navigation = [
   { label: "Dashboard", icon: LayoutDashboard },
+  { label: "Moments", icon: Film },
   { label: "Calendar", icon: CalendarDays },
   { label: "Cloth Gallery", icon: Images },
   { label: "Customers", icon: Users },
@@ -99,7 +105,7 @@ const navigation = [
   { label: "Settings", icon: Settings },
 ];
 
-const releaseHighlightsId = "2026-10-26-help-support-and-feedback";
+const releaseHighlightsId = "2026-12-16-owner-moments";
 const releaseHighlightsStorageKey = "qt-fashion-seen-release-highlights";
 
 function isSeasonalBrandDate(date: Date) {
@@ -779,6 +785,10 @@ const statusChartColors: Record<string, string> = {
 };
 
 function App() {
+  const publicMomentsSlug =
+    typeof window !== "undefined"
+      ? window.location.pathname.match(/^\/moments\/([a-z0-9-]+)\/?$/i)?.[1]
+      : undefined;
   const [hasNewFeatures, setHasNewFeatures] = useState(
     hasUnseenReleaseHighlights,
   );
@@ -5166,6 +5176,10 @@ function App() {
     </div>
   );
 
+  if (publicMomentsSlug) {
+    return <PublicMomentsPage slug={decodeURIComponent(publicMomentsSlug)} />;
+  }
+
   if (!isSupabaseConfigured) {
     return (
       <main className="auth-shell">
@@ -5813,6 +5827,11 @@ function App() {
               )}
             </section>
           </section>
+        ) : activePage === "Moments" ? (
+          <MomentsPage
+            ownerId={authSession?.user.id ?? ""}
+            ownerName={shopSettings.shopName || ownerDisplayName}
+          />
         ) : activePage === "Help" ? (
           <section className="help-page" aria-label="App help guide">
             <div className="help-page-heading">
@@ -5827,9 +5846,11 @@ function App() {
             {hasNewFeatures && (
               <div className="release-highlights" role="status">
                 <p>
-                  <strong>New in this update:</strong> Contact Help &amp; Support
-                  by phone, WhatsApp, or email, and send app ratings and
-                  suggestions from this page.
+                  <strong>New in this update:</strong> Create public fashion
+                  posts or keep photos and videos private in Moments. Your
+                  public page can be visited using its link; private drafts
+                  stay in your private Supabase bucket. Help &amp; Support is
+                  also available by phone, WhatsApp, or email.
                 </p>
                 <button type="button" onClick={dismissNewFeatures}>
                   Mark as seen
@@ -11252,7 +11273,7 @@ function App() {
           <span>Orders</span>
         </button>
         <button
-          className={`${isMoreMenuOpen || ["Calendar", "Cloth Gallery", "Measurements", "Payments", "Reports", "Settings", "Notifications", "Help"].includes(activePage) ? "selected" : ""}`}
+          className={`${isMoreMenuOpen || ["Moments", "Calendar", "Cloth Gallery", "Measurements", "Payments", "Reports", "Settings", "Notifications", "Help"].includes(activePage) ? "selected" : ""}`}
           type="button"
           aria-expanded={isMoreMenuOpen}
           aria-controls="mobile-more-menu"
@@ -11287,6 +11308,7 @@ function App() {
               </button>
             </div>
             {[
+              { label: "Moments", icon: Film },
               { label: "Notifications", icon: Bell },
               { label: "Help", icon: BookOpen },
               { label: "Calendar", icon: CalendarDays },
