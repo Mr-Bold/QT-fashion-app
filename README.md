@@ -1,4 +1,4 @@
-# QT Fashion app
+# Fashion Connect
 
 The project is organized into two main folders:
 

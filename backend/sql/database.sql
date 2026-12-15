@@ -1,6 +1,6 @@
 
 -- =====================================================
--- QT FASHION APP MANAGEMENT SYSTEM
+-- FASHION CONNECT MANAGEMENT SYSTEM
 -- Database: PostgreSQL / Supabase
 -- =====================================================
 
@@ -23,7 +23,7 @@ create table public.profiles (
 
 create table if not exists public.shop_settings (
     owner_id uuid primary key references public.profiles(id) on delete cascade,
-    shop_name text not null default 'QT Fashion app',
+    shop_name text not null default 'Fashion Connect',
     phone text not null default '',
     email text not null default '',
     address text not null default '',

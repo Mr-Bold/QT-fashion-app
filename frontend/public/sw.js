@@ -1,4 +1,4 @@
-const CACHE_NAME = "qt-fashion-shell-v6";
+const CACHE_NAME = "qt-fashion-shell-v8";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -15,10 +15,13 @@ self.addEventListener("install", (event) => {
       await cache.addAll([
         "/index.html",
         "/site.webmanifest",
+        "/site-seasonal.webmanifest",
         "/favicon.png",
         "/apple-touch-icon.png",
-        "/qt-fashion-icon-192.png",
-        "/qt-fashion-icon-512.png",
+        "/brand/fashion-connect-192.png",
+        "/brand/fashion-connect.png",
+        "/brand/fashion-connect-seasonal-192.png",
+        "/brand/fashion-connect-seasonal.png",
         ...new Set(assets),
       ]);
     })(),

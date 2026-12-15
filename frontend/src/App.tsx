@@ -102,6 +102,13 @@ const navigation = [
 const releaseHighlightsId = "2026-10-26-help-support-and-feedback";
 const releaseHighlightsStorageKey = "qt-fashion-seen-release-highlights";
 
+function isSeasonalBrandDate(date: Date) {
+  return (
+    date.getMonth() === 11 ||
+    (date.getMonth() === 0 && date.getDate() <= 10)
+  );
+}
+
 type AsyncFormProps = Omit<FormHTMLAttributes<HTMLFormElement>, "onSubmit"> & {
   onSubmit: FormEventHandler<HTMLFormElement>;
   pendingLabel?: string;
@@ -662,7 +669,7 @@ type ShopSettings = {
 };
 
 const defaultShopSettings: ShopSettings = {
-  shopName: "QT Fashion app",
+  shopName: "Fashion Connect",
   phone: "",
   email: "",
   address: "",
@@ -683,6 +690,10 @@ function getStoredShopSettings(): ShopSettings {
     return {
       ...defaultShopSettings,
       ...parsed,
+      shopName:
+        parsed.shopName === "QT Fashion app"
+          ? defaultShopSettings.shopName
+          : (parsed.shopName ?? defaultShopSettings.shopName),
       notifications: {
         paymentReceived:
           parsed.notifications?.paymentReceived ??
@@ -784,6 +795,12 @@ function App() {
           (navigator as Navigator & { standalone?: boolean }).standalone ===
             true)),
   );
+  const [isSeasonalBrand, setIsSeasonalBrand] = useState(() =>
+    isSeasonalBrandDate(new Date()),
+  );
+  const brandLogo = isSeasonalBrand
+    ? "/brand/fashion-connect-seasonal.png"
+    : "/brand/fashion-connect.png";
   const [installHelpMessage, setInstallHelpMessage] = useState("");
   const [authSession, setAuthSession] = useState<Session | null>(null);
   const authUserId = authSession?.user.id;
@@ -808,6 +825,43 @@ function App() {
     workspaceLoadedUserIdRef.current = userId;
     setWorkspaceLoadedUserId(userId);
   };
+
+  useEffect(() => {
+    let timerId = 0;
+    const refreshBrandForDate = () => {
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      );
+      setIsSeasonalBrand(isSeasonalBrandDate(now));
+      timerId = window.setTimeout(
+        refreshBrandForDate,
+        nextMidnight.getTime() - now.getTime(),
+      );
+    };
+    refreshBrandForDate();
+    return () => window.clearTimeout(timerId);
+  }, []);
+
+  useEffect(() => {
+    document
+      .querySelectorAll<HTMLLinkElement>(
+        'link[rel="icon"], link[rel="apple-touch-icon"]',
+      )
+      .forEach((link) => {
+        link.href = brandLogo;
+      });
+    const manifestLink =
+      document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (manifestLink) {
+      manifestLink.href = isSeasonalBrand
+        ? "/site-seasonal.webmanifest"
+        : "/site.webmanifest";
+    }
+  }, [brandLogo, isSeasonalBrand]);
+
   const [activePage, setActivePage] = useState("Dashboard");
   const [highlightedRecord, setHighlightedRecord] =
     useState<HighlightedRecord | null>(null);
@@ -5117,7 +5171,8 @@ function App() {
       <main className="auth-shell">
         <section className="auth-panel" aria-labelledby="supabase-setup-title">
           <a className="auth-brand" href="#home">
-            <span>QT Fashion app</span>
+            <img className="app-brand-icon" src={brandLogo} alt="" />
+            <span>Fashion Connect</span>
           </a>
           <p className="auth-kicker">PROJECT SETUP</p>
           <h1 id="supabase-setup-title">Connect your shop database</h1>
@@ -5145,11 +5200,12 @@ function App() {
         <div className="auth-login-frame">
           <aside
             className="auth-login-showcase"
-            aria-label="QT Fashion app"
+            aria-label="Fashion Connect"
           >
             <div className="auth-showcase-topline">
               <a className="auth-showcase-brand" href="#home">
-                <span>QT Fashion app</span>
+                <img className="app-brand-icon" src={brandLogo} alt="" />
+                <span>Fashion Connect</span>
               </a>
               <span className="auth-showcase-edition">MADE FOR YOUR CRAFT</span>
             </div>
@@ -5341,9 +5397,13 @@ function App() {
       <main className="workspace-loading-screen" aria-live="polite" aria-busy="true">
         <section className="workspace-loading-card" aria-labelledby="workspace-loading-title">
           <a className="workspace-loading-brand" href="#home">
-            <span className="workspace-loading-brand-mark" aria-hidden="true">QT</span>
+            <img
+              className="workspace-loading-brand-mark"
+              src={brandLogo}
+              alt=""
+            />
             <span>
-              <strong>QT Fashion app</strong>
+              <strong>Fashion Connect</strong>
               <small>YOUR ATELIER, BEAUTIFULLY IN SYNC</small>
             </span>
           </a>
@@ -5421,7 +5481,8 @@ function App() {
           href="#dashboard"
           onClick={() => setActivePage("Dashboard")}
         >
-          <span className="brand-name">QT Fashion app</span>
+          <img className="app-brand-icon" src={brandLogo} alt="" />
+          <span className="brand-name">Fashion Connect</span>
         </a>
         <nav className="side-nav" aria-label="Main navigation">
           {navigation.map(({ label, icon: Icon }) => (
@@ -5473,10 +5534,11 @@ function App() {
       >
         <header className="topbar">
           <div className="mobile-brand">
-            <span className="brand-name">QT Fashion app</span>
+            <img className="app-brand-icon" src={brandLogo} alt="" />
+            <span className="brand-name">Fashion Connect</span>
           </div>
           <div className="heading-block">
-            <p className="eyebrow">QT FASHION APP</p>
+            <p className="eyebrow">FASHION CONNECT</p>
             <h1>{activePage}</h1>
             <p
               className={`welcome${activePage === "Customers" ? " customer-page-subtitle" : ""}`}
@@ -5566,7 +5628,7 @@ function App() {
         {waitingServiceWorker && (
           <section className="app-update-banner" role="status">
             <div>
-              <strong>A QT Fashion app update is ready</strong>
+              <strong>A Fashion Connect update is ready</strong>
               <p>Update now to load the latest version of the app.</p>
             </div>
             <button
@@ -5893,7 +5955,7 @@ function App() {
                   )}
                 </h3>
                 <p>
-                  Need a hand? Call or message us on WhatsApp, or send us an
+                  Need a hand? Contact WODA GROUP support by phone, WhatsApp, or
                   email.
                 </p>
               </div>
@@ -5917,14 +5979,14 @@ function App() {
             >
               <div>
                 <h3 id="help-feedback-title">
-                  Rate QT Fashion and share feedback{" "}
+                  Rate Fashion Connect and share feedback{" "}
                   {hasNewFeatures && (
                     <span className="new-feature-badge">New</span>
                   )}
                 </h3>
                 <p>
                   Tell us what is working, describe any challenges, or suggest
-                  features. Your feedback will be emailed to the QT Fashion
+                  features. Your feedback will be emailed to the WODA GROUP
                   team.
                 </p>
               </div>
@@ -7182,7 +7244,7 @@ function App() {
                     </div>
                     <section className="settings-install-card" aria-labelledby="install-app-title">
                       <div>
-                        <h4 id="install-app-title">Install QT Fashion app</h4>
+                        <h4 id="install-app-title">Install Fashion Connect</h4>
                         <p>
                           Add the app to your device for a dedicated window and
                           quicker access. Open it online at least once to

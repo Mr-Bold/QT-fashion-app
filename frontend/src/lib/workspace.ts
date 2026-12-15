@@ -486,7 +486,7 @@ async function loadWorkspaceFromServer(
   }, {})
 
   const shopSettings: WorkspaceShopSettings | null = settingsRow ? {
-    shopName: text(settingsRow, 'shop_name', 'QT Fashion app'),
+    shopName: text(settingsRow, 'shop_name', 'Fashion Connect'),
     phone: text(settingsRow, 'phone'),
     email: text(settingsRow, 'email'),
     address: text(settingsRow, 'address'),

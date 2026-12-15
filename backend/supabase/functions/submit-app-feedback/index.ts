@@ -81,7 +81,7 @@ Deno.serve(async (request) => {
   const userEmail = callerData.user.email ?? 'Not provided'
   const submittedAt = new Date().toISOString()
   const html = [
-    '<h2>QT Fashion app feedback</h2>',
+    '<h2>Fashion Connect feedback · WODA GROUP</h2>',
     `<p><strong>Rating:</strong> ${rating}/5</p>`,
     `<p><strong>Calling/WhatsApp number:</strong> ${escapeHtml(phone)}</p>`,
     `<p><strong>Account email:</strong> ${escapeHtml(userEmail)}</p>`,
@@ -90,7 +90,7 @@ Deno.serve(async (request) => {
     `<p><small>Submitted at ${escapeHtml(submittedAt)}</small></p>`,
   ].join('')
   const text = [
-    'QT Fashion app feedback',
+    'Fashion Connect feedback · WODA GROUP',
     `Rating: ${rating}/5`,
     `Calling/WhatsApp number: ${phone}`,
     `Account email: ${userEmail}`,
@@ -111,7 +111,7 @@ Deno.serve(async (request) => {
         from: feedbackFromEmail,
         to: [feedbackRecipient],
         ...(callerData.user.email ? { reply_to: callerData.user.email } : {}),
-        subject: `QT Fashion app feedback — ${rating}/5`,
+        subject: `Fashion Connect feedback — ${rating}/5`,
         html,
         text,
       }),
