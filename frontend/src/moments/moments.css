@@ -511,13 +511,53 @@
 }
 
 .moments-profile-url {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 9px 10px;
+  border-radius: 8px;
   color: #7f3b88;
   font-size: 10px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+  background: #f8f3f9;
+}
+
+.moments-profile-url span {
+  color: #777487;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.moments-page-link-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.moments-page-link-actions > * {
+  min-width: 0;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 8px;
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .moments-profile-form .primary-button {
   justify-self: start;
+}
+
+.moments-profile-form input:disabled {
+  cursor: not-allowed;
+  background: #f5f3f6;
+}
+
+.moments-location-note {
+  margin: -9px 0 0;
+  color: #777487;
+  font-size: 10px;
+  line-height: 1.5;
 }
 
 .moments-contact-toggle {
@@ -1072,7 +1112,7 @@
 
 .moments-layout.moments-view-dashboard .moments-side-column {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.45fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   margin-top: 16px;
 }
@@ -1881,12 +1921,24 @@
   letter-spacing: -0.8px;
 }
 
-.public-moments-profile > p:last-child {
+.public-moments-profile > p:not(.moments-kicker) {
   max-width: 540px;
   margin: 0;
   color: #777487;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.public-moments-location {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.public-moments-location svg {
+  flex: 0 0 auto;
+  color: #843c88;
 }
 
 .public-moments-grid {

@@ -874,6 +874,23 @@ textarea:focus-visible {
   line-height: 1.6;
 }
 
+.shop-profile-copy > .shop-profile-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -6px;
+  color: #d7c8bb;
+}
+
+.shop-profile-location svg {
+  flex: 0 0 auto;
+  color: var(--accent-light);
+}
+
+.shop-profile-location span {
+  overflow-wrap: anywhere;
+}
+
 .shop-contact-links {
   display: flex;
   flex-wrap: wrap;
@@ -1472,6 +1489,10 @@ textarea:focus-visible {
   }
 
   .shop-profile-copy > p:not(.eyebrow) {
+    font-size: 10px;
+  }
+
+  .shop-profile-copy > .shop-profile-location {
     font-size: 10px;
   }
 
