@@ -28,11 +28,6 @@ body {
     #11100f;
 }
 
-html:has(.storefront-shell) {
-  scroll-snap-type: y mandatory;
-  scroll-padding-top: 74px;
-}
-
 button,
 input,
 textarea {
@@ -1538,5 +1533,548 @@ textarea:focus-visible {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+html:has(.immersive-discover),
+body:has(.immersive-discover) {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body:has(.immersive-discover) {
+  min-height: 0;
+}
+
+.storefront-shell:has(.immersive-discover) {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.storefront-shell:has(.immersive-discover) .storefront-header {
+  flex: 0 0 74px;
+}
+
+.storefront-shell:has(.immersive-discover) .storefront-footer {
+  display: none;
+}
+
+.discover-layout.immersive-discover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.immersive-discover .discover-sidebar {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.immersive-discover .sidebar-intro,
+.immersive-discover .sidebar-signup,
+.immersive-discover .sidebar-footnote,
+.immersive-discover .discover-right-rail {
+  display: none;
+}
+
+.immersive-discover .discover-sidebar nav {
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  padding: 4px;
+  display: flex;
+  gap: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(15, 14, 13, 0.62);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(14px);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.immersive-discover .discover-sidebar nav button {
+  height: 34px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.immersive-discover .discover-sidebar nav button svg {
+  width: 14px;
+}
+
+.immersive-discover .discover-sidebar nav button:hover,
+.immersive-discover .discover-sidebar nav button.selected {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.17);
+}
+
+.immersive-discover .discover-sidebar nav button.selected svg {
+  color: var(--accent-light);
+}
+
+.immersive-discover .discover-content {
+  position: relative;
+  width: min(100%, 520px);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.immersive-discover .discover-heading {
+  position: absolute;
+  z-index: 6;
+  top: 11px;
+  right: 12px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.immersive-discover .discover-heading > div:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.immersive-discover .discover-heading-tools {
+  display: block;
+  pointer-events: auto;
+}
+
+.immersive-discover .feed-mark {
+  display: none;
+}
+
+.immersive-discover .feed-refresh-button {
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  background: rgba(15, 14, 13, 0.5);
+  font-size: 0;
+  backdrop-filter: blur(10px);
+}
+
+.immersive-feed-list {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: block;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.immersive-feed-list::-webkit-scrollbar {
+  display: none;
+}
+
+.immersive-feed-list:focus-visible {
+  outline: none;
+}
+
+.immersive-feed-list .reel-card {
+  width: min(100%, 520px);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  flex: 0 0 100%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  scroll-margin: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.immersive-feed-list .reel-media {
+  cursor: pointer;
+}
+
+.reel-media.is-playing {
+  background-color: #111;
+}
+
+.reel-content {
+  bottom: 22px;
+}
+
+.reel-caption {
+  margin: 12px 0 10px;
+}
+
+.reel-caption > p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.reel-caption.expanded > p {
+  display: block;
+  overflow: visible;
+}
+
+.reel-caption .caption-expand {
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  color: #fff;
+  background: transparent;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reel-actions {
+  z-index: 4;
+  gap: 12px;
+}
+
+.reel-actions .reel-profile-action {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.4);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.4));
+}
+
+.reel-actions .reel-profile-action .reel-avatar {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  font-size: 15px;
+}
+
+.media-loading-indicator,
+.playback-indicator,
+.media-error {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.media-loading-indicator {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+}
+
+.playback-indicator {
+  width: 68px;
+  height: 68px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.42);
+  animation: playback-indicator-out 750ms ease-out both;
+}
+
+.media-error {
+  max-width: 80%;
+  padding: 12px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 13px;
+  background: rgba(0, 0, 0, 0.68);
+  font-size: 12px;
+  text-align: center;
+}
+
+@keyframes playback-indicator-out {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  70% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+}
+
+.feed-load-sentinel {
+  width: 100%;
+  height: 1px;
+}
+
+.feed-loading-skeleton {
+  position: relative;
+  width: min(100%, 520px);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.feed-skeleton-card {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  background:
+    linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.07) 45%, transparent 70%),
+    linear-gradient(145deg, #302a27, #1a1918 68%, #292321);
+  background-size: 220% 100%, 100% 100%;
+  animation: feed-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.feed-loading-skeleton > span {
+  position: absolute;
+  right: 0;
+  bottom: 24px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #eee5db;
+  font-size: 11px;
+  text-shadow: 0 1px 5px #000;
+}
+
+.immersive-empty {
+  width: min(100%, 520px);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+@keyframes feed-skeleton-shimmer {
+  to { background-position: -220% 0, 0 0; }
+}
+
+.storefront-bottom-nav {
+  display: none;
+}
+
+.profile-menu {
+  position: fixed;
+  z-index: 35;
+  right: 14px;
+  bottom: 18px;
+  width: min(280px, calc(100vw - 28px));
+  padding: 15px;
+  display: grid;
+  gap: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 15px;
+  background: rgba(29, 27, 25, 0.98);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+}
+
+.profile-menu strong {
+  color: #fff;
+  font-size: 11px;
+}
+
+.profile-menu > span {
+  color: var(--muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.profile-menu button {
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: #f3eae2;
+  background: #252220;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .storefront-shell:has(.immersive-discover) .storefront-header {
+    height: 62px;
+    flex: 0 0 62px;
+    position: relative;
+  }
+
+  .storefront-shell:has(.immersive-discover) .discover-layout {
+    width: 100%;
+  }
+
+  .immersive-discover .discover-sidebar nav {
+    top: 10px;
+  }
+
+  .immersive-discover .discover-sidebar nav button {
+    height: 32px;
+    padding: 0 9px;
+    font-size: 9px;
+  }
+
+  .immersive-discover .discover-sidebar nav button svg {
+    display: none;
+  }
+
+  .immersive-discover .discover-heading {
+    top: 8px;
+    right: 10px;
+  }
+
+  .immersive-discover .feed-refresh-button {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+
+  .immersive-feed-list .reel-card {
+    width: 100%;
+    border-right: 0;
+    border-left: 0;
+    border-radius: 0;
+  }
+
+  .reel-content {
+    right: 67px;
+    bottom: 18px;
+    left: 15px;
+  }
+
+  .reel-actions {
+    right: 8px;
+    bottom: 16px;
+    gap: 10px;
+  }
+
+  .reel-actions button {
+    min-width: 39px;
+  }
+
+  .reel-actions button svg {
+    width: 19px;
+  }
+
+  .reel-actions .reel-profile-action {
+    width: 39px;
+    height: 39px;
+  }
+
+  .reel-actions .reel-profile-action .reel-avatar {
+    width: 100%;
+    height: 100%;
+  }
+
+  .storefront-bottom-nav {
+    position: relative;
+    z-index: 25;
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding: 5px 3px env(safe-area-inset-bottom);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    flex: 0 0 auto;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(17, 16, 15, 0.97);
+    backdrop-filter: blur(18px);
+  }
+
+  .storefront-bottom-nav button {
+    min-width: 0;
+    padding: 2px 0 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 3px;
+    border: 0;
+    border-radius: 9px;
+    color: #aaa29b;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .storefront-bottom-nav button.selected {
+    color: #fff;
+  }
+
+  .storefront-bottom-nav button.selected svg {
+    color: var(--accent-light);
+  }
+
+  .storefront-bottom-nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .profile-menu {
+    right: 10px;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+
+  .dialog-backdrop:has(.comments-dialog) {
+    align-items: end;
+    padding: 0;
+  }
+
+  .comments-dialog {
+    width: 100%;
+    max-width: 560px;
+    max-height: 82dvh;
+    margin: 0 auto;
+    padding: 21px 17px calc(17px + env(safe-area-inset-bottom));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 22px 22px 0 0;
+  }
+
+  .comments-list {
+    max-height: 38dvh;
+  }
+}
+
+@media (min-width: 701px) {
+  .storefront-shell:has(.immersive-discover) .storefront-header {
+    position: relative;
   }
 }

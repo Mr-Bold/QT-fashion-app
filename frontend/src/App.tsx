@@ -872,7 +872,12 @@ function App() {
     }
   }, [brandLogo, isSeasonalBrand]);
 
-  const [activePage, setActivePage] = useState("Dashboard");
+  const requestedView = new URLSearchParams(window.location.search).get("view");
+  const initialPage =
+    requestedView === "Moments" || requestedView === "Notifications"
+      ? requestedView
+      : "Dashboard";
+  const [activePage, setActivePage] = useState(initialPage);
   const [highlightedRecord, setHighlightedRecord] =
     useState<HighlightedRecord | null>(null);
   const [searchTerm, setSearchTerm] = useState("");

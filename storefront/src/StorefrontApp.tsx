@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -11,15 +12,21 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bookmark,
+  Bell,
   Check,
   Clapperboard,
+  Compass,
   Heart,
+  Home,
   LoaderCircle,
   LogIn,
   Mail,
   MessageCircle,
   MoreHorizontal,
+  Pause,
   Phone,
+  Play,
+  Plus,
   RefreshCw,
   Search,
   Send,
@@ -83,6 +90,15 @@ type MomentComment = {
 
 type AuthMode = "signin" | "signup";
 type FeedTab = "discover" | "following" | "saved";
+type FeedActions = {
+  onLike: (post: MomentPost) => Promise<boolean>;
+  onFavorite: (post: MomentPost) => void;
+  onFollow: (post: MomentPost) => void;
+  onComments: (post: MomentPost) => void;
+  onShare: (post: MomentPost) => void;
+  onContact: (post: MomentPost) => void;
+  onSearchTag: (tag: string) => void;
+};
 
 function groupRows(rows: FeedRow[]): MomentPost[] {
   const grouped = new Map<string, MomentPost>();
@@ -143,6 +159,7 @@ export function StorefrontApp() {
   const [tab, setTab] = useState<FeedTab>("discover");
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("signin");
   const [commentsPost, setCommentsPost] = useState<MomentPost | null>(null);
@@ -462,7 +479,32 @@ export function StorefrontApp() {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
     if (error) showError(`Could not sign out: ${error.message}`);
-    else setNotice("You have signed out.");
+    else {
+      setProfileOpen(false);
+      setNotice("You have signed out.");
+    }
+  }
+
+  function openOwnerView(view: "Moments" | "Notifications") {
+    if (!session?.user) {
+      setAuthMode("signin");
+      setAuthOpen(true);
+      setNotice(`Sign in with a shop-owner account to open ${view.toLocaleLowerCase()}.`);
+      return;
+    }
+    if (!accountRole) {
+      showError("Your account is still loading. Please try again in a moment.");
+      return;
+    }
+    if (accountRole !== "owner") {
+      showError(
+        view === "Moments"
+          ? "Only shop-owner accounts can upload fashion moments."
+          : "Shop notifications are available to shop owners in the Fashion Connect app.",
+      );
+      return;
+    }
+    window.location.assign(`/?view=${view}`);
   }
 
   return (
@@ -578,7 +620,12 @@ export function StorefrontApp() {
               <p className="eyebrow">LATEST FROM THE SHOP</p>
               <h2>Shop moments</h2>
             </div>
-            <button className="feed-refresh-button" type="button" onClick={() => void fetchFeed(0, false)}>
+            <button
+              className="feed-refresh-button"
+              type="button"
+              aria-label="Refresh feed"
+              onClick={() => void fetchFeed(0, false)}
+            >
               <RefreshCw size={14} /> Refresh
             </button>
           </section>
@@ -587,6 +634,7 @@ export function StorefrontApp() {
             loading={loading}
             loadingMore={loadingMore}
             hasMore={hasMore}
+            loadMoreKey={pageOffset}
             onLoadMore={() => void fetchFeed(pageOffset + 40, true)}
             onLike={(post) => togglePostFlag(post, "like")}
             onFavorite={(post) => void togglePostFlag(post, "favorite")}
@@ -601,7 +649,7 @@ export function StorefrontApp() {
           />
         </main>
       ) : (
-        <main className="discover-layout">
+        <main className="discover-layout immersive-discover">
           <aside className="discover-sidebar">
             <div className="sidebar-intro">
               <span className="sidebar-star">✳</span>
@@ -654,6 +702,9 @@ export function StorefrontApp() {
               loading={loading}
               loadingMore={loadingMore}
               hasMore={hasMore}
+              loadMoreKey={pageOffset}
+              autoLoadMore={tab === "discover"}
+              immersive
               onLoadMore={() => void fetchFeed(pageOffset + 40, true)}
               onLike={(post) => togglePostFlag(post, "like")}
               onFavorite={(post) => void togglePostFlag(post, "favorite")}
@@ -695,6 +746,85 @@ export function StorefrontApp() {
         <span>Fashion Connect</span>
         <span>Discover independent style.</span>
       </footer>
+
+      {!shopSlug && (
+        <>
+          {profileOpen && session?.user && (
+            <section className="profile-menu" aria-label="Your account">
+              <strong>Signed in as</strong>
+              <span>{session.user.email ?? "Fashion Connect account"}</span>
+              <button type="button" onClick={() => void signOut()}>
+                <LogIn size={15} /> Sign out
+              </button>
+            </section>
+          )}
+          <nav className="storefront-bottom-nav" aria-label="Primary navigation">
+            <button
+              className={tab === "discover" && !searchOpen ? "selected" : ""}
+              type="button"
+              aria-current={tab === "discover" && !searchOpen ? "page" : undefined}
+              onClick={() => {
+                setTab("discover");
+                setSearch("");
+                setSearchOpen(false);
+                setProfileOpen(false);
+              }}
+            >
+              <Home size={19} />
+              <span>Home</span>
+            </button>
+            <button
+              className={searchOpen ? "selected" : ""}
+              type="button"
+              aria-expanded={searchOpen}
+              onClick={() => {
+                setSearchOpen(true);
+                setProfileOpen(false);
+              }}
+            >
+              <Compass size={19} />
+              <span>Explore</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileOpen(false);
+                openOwnerView("Moments");
+              }}
+            >
+              <Plus size={21} />
+              <span>Upload</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileOpen(false);
+                openOwnerView("Notifications");
+              }}
+            >
+              <Bell size={19} />
+              <span>Notifications</span>
+            </button>
+            <button
+              className={profileOpen ? "selected" : ""}
+              type="button"
+              aria-expanded={profileOpen}
+              onClick={() => {
+                setSearchOpen(false);
+                if (!session?.user) {
+                  setAuthMode("signin");
+                  setAuthOpen(true);
+                  return;
+                }
+                setProfileOpen((open) => !open);
+              }}
+            >
+              <UserRound size={19} />
+              <span>Profile</span>
+            </button>
+          </nav>
+        </>
+      )}
 
       {(errorMessage || notice) && (
         <div className={`toast ${errorMessage ? "toast-error" : ""}`} role={errorMessage ? "alert" : "status"}>
@@ -761,6 +891,9 @@ function FeedContent({
   loading,
   loadingMore,
   hasMore,
+  loadMoreKey,
+  autoLoadMore = false,
+  immersive = false,
   onLoadMore,
   onLike,
   onFavorite,
@@ -774,6 +907,9 @@ function FeedContent({
   loading: boolean;
   loadingMore: boolean;
   hasMore: boolean;
+  loadMoreKey: number;
+  autoLoadMore?: boolean;
+  immersive?: boolean;
   onLoadMore: () => void;
   onLike: (post: MomentPost) => Promise<boolean>;
   onFavorite: (post: MomentPost) => void;
@@ -783,35 +919,171 @@ function FeedContent({
   onContact: (post: MomentPost) => void;
   onSearchTag: (tag: string) => void;
 }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const loadMoreHandler = useRef(onLoadMore);
+  const actions = useRef<FeedActions>({
+    onLike,
+    onFavorite,
+    onFollow,
+    onComments,
+    onShare,
+    onContact,
+    onSearchTag,
+  });
+  const loadAttempted = useRef(false);
+  const [activePostId, setActivePostId] = useState("");
+
+  useEffect(() => {
+    loadMoreHandler.current = onLoadMore;
+  }, [onLoadMore]);
+
+  useEffect(() => {
+    actions.current = {
+      onLike,
+      onFavorite,
+      onFollow,
+      onComments,
+      onShare,
+      onContact,
+      onSearchTag,
+    };
+  }, [onLike, onFavorite, onFollow, onComments, onShare, onContact, onSearchTag]);
+
+  useEffect(() => {
+    loadAttempted.current = false;
+  }, [loadMoreKey]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const cards = list.querySelectorAll<HTMLElement>(".reel-card");
+    if (!cards.length) return;
+
+    const visibility = new Map<Element, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          visibility.set(
+            entry.target,
+            entry.isIntersecting ? entry.intersectionRatio : 0,
+          );
+        }
+        let mostVisible: { id: string; ratio: number } | null = null;
+        for (const [element, ratio] of visibility) {
+          const id = (element as HTMLElement).dataset.postId;
+          if (id && (!mostVisible || ratio > mostVisible.ratio)) {
+            mostVisible = { id, ratio };
+          }
+        }
+        if (mostVisible && mostVisible.ratio >= 0.25) {
+          setActivePostId(mostVisible.id);
+        }
+      },
+      {
+        root: immersive ? list : null,
+        threshold: [0, 0.25, 0.5, 0.75, 1],
+      },
+    );
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [immersive, posts]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    const sentinel = sentinelRef.current;
+    if (!autoLoadMore || !hasMore || loading || loadingMore || !list || !sentinel) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting || loadAttempted.current) return;
+        loadAttempted.current = true;
+        loadMoreHandler.current();
+      },
+      { root: list, rootMargin: "900px 0px", threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [autoLoadMore, hasMore, loading, loadingMore, posts.length]);
+
+  function loadMore() {
+    if (loadingMore) return;
+    loadAttempted.current = true;
+    loadMoreHandler.current();
+  }
+
   if (loading) {
+    if (immersive) {
+      return (
+        <div className="feed-loading-skeleton" role="status" aria-label="Loading fashion posts">
+          <div className="feed-skeleton-card" />
+          <span><LoaderCircle className="spin" size={17} /> Curating the latest looks…</span>
+        </div>
+      );
+    }
     return <div className="feed-loading" role="status"><LoaderCircle className="spin" size={22} /> Curating the latest looks…</div>;
   }
   if (!posts.length) {
     return (
-      <div className="feed-empty">
+      <div className={`feed-empty${immersive ? " immersive-empty" : ""}`}>
         <span className="empty-icon"><Clapperboard size={23} /></span>
         <h2>No moments here yet</h2>
         <p>Try another feed or search, or come back when a shop shares something new.</p>
+        {hasMore && (
+          <button className="load-more-button" type="button" disabled={loadingMore} onClick={loadMore}>
+            {loadingMore ? <LoaderCircle className="spin" size={16} /> : null}
+            {loadingMore ? "Finding more looks…" : "See more looks"}
+          </button>
+        )}
       </div>
     );
   }
+  const selectedPostId = posts.some((post) => post.post_id === activePostId)
+    ? activePostId
+    : (posts[0]?.post_id ?? "");
+  const activeIndex = posts.findIndex((post) => post.post_id === selectedPostId);
+
   return (
-    <div className="feed-list">
-      {posts.map((post) => (
+    <div
+      className={`feed-list${immersive ? " immersive-feed-list" : ""}`}
+      ref={listRef}
+      tabIndex={0}
+      aria-label="Fashion moments feed"
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          target !== event.currentTarget &&
+          target.closest("button, a, input, textarea, select, [contenteditable='true']")
+        ) {
+          return;
+        }
+        const cardIndex = posts.findIndex((post) => post.post_id === selectedPostId);
+        const nextIndex = Math.max(
+          0,
+          Math.min(posts.length - 1, cardIndex + (event.key === "ArrowDown" ? 1 : -1)),
+        );
+        if (nextIndex === cardIndex) return;
+        event.preventDefault();
+        listRef.current
+          ?.querySelectorAll<HTMLElement>(".reel-card")
+          [nextIndex]?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }}
+    >
+      {posts.map((post, index) => (
         <ReelCard
           key={post.post_id}
           post={post}
-          onLike={() => onLike(post)}
-          onFavorite={() => onFavorite(post)}
-          onFollow={() => onFollow(post)}
-          onComments={() => onComments(post)}
-          onShare={() => onShare(post)}
-          onContact={() => onContact(post)}
-          onSearchTag={onSearchTag}
+          actions={actions}
+          isActive={post.post_id === selectedPostId}
+          shouldPreload={index >= activeIndex && index <= activeIndex + 2}
         />
       ))}
+      {hasMore && <div ref={sentinelRef} className="feed-load-sentinel" aria-hidden="true" />}
       {hasMore && (
-        <button className="load-more-button" type="button" disabled={loadingMore} onClick={onLoadMore}>
+        <button className="load-more-button" type="button" disabled={loadingMore} onClick={loadMore}>
           {loadingMore ? <LoaderCircle className="spin" size={16} /> : null}
           {loadingMore ? "Finding more looks…" : "Load more looks"}
         </button>
@@ -820,34 +1092,33 @@ function FeedContent({
   );
 }
 
-function ReelCard({
+const ReelCard = memo(function ReelCard({
   post,
-  onLike,
-  onFavorite,
-  onFollow,
-  onComments,
-  onShare,
-  onContact,
-  onSearchTag,
+  actions,
+  isActive,
+  shouldPreload,
 }: {
   post: MomentPost;
-  onLike: () => Promise<boolean>;
-  onFavorite: () => void;
-  onFollow: () => void;
-  onComments: () => void;
-  onShare: () => void;
-  onContact: () => void;
-  onSearchTag: (tag: string) => void;
+  actions: { current: FeedActions };
+  isActive: boolean;
+  shouldPreload: boolean;
 }) {
-  const cardRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const moreActionsRef = useRef<HTMLDetailsElement>(null);
-  const [inView, setInView] = useState(false);
   const [playBlocked, setPlayBlocked] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [mediaReady, setMediaReady] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
+  const [playbackIndicator, setPlaybackIndicator] = useState<"playing" | "paused" | null>(null);
+  const [captionExpanded, setCaptionExpanded] = useState(false);
   const [showLikeBurst, setShowLikeBurst] = useState(false);
   const [likeBurstKey, setLikeBurstKey] = useState(0);
   const likeBurstTimer = useRef<number | null>(null);
+  const playbackTimer = useRef<number | null>(null);
+  const singleTapTimer = useRef<number | null>(null);
+  const pointerStart = useRef<{ x: number; y: number; at: number } | null>(null);
+  const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
   const media = post.media[0];
 
   useEffect(
@@ -855,13 +1126,19 @@ function ReelCard({
       if (likeBurstTimer.current !== null) {
         window.clearTimeout(likeBurstTimer.current);
       }
+      if (playbackTimer.current !== null) {
+        window.clearTimeout(playbackTimer.current);
+      }
+      if (singleTapTimer.current !== null) {
+        window.clearTimeout(singleTapTimer.current);
+      }
     },
     [],
   );
 
   async function handleLike() {
     const isAddingLike = !post.viewer_liked;
-    const updated = await onLike();
+    const updated = await actions.current.onLike(post);
     if (!updated || !isAddingLike) return;
 
     if (likeBurstTimer.current !== null) {
@@ -875,9 +1152,40 @@ function ReelCard({
     );
   }
 
+  function showPlaybackState(state: "playing" | "paused") {
+    setPlaybackIndicator(state);
+    if (playbackTimer.current !== null) {
+      window.clearTimeout(playbackTimer.current);
+    }
+    playbackTimer.current = window.setTimeout(() => setPlaybackIndicator(null), 750);
+  }
+
+  function togglePlayback() {
+    const video = videoRef.current;
+    if (!video || !isActive) return;
+    if (video.paused) {
+      void video.play().then(
+        () => {
+          setPlayBlocked(false);
+          setIsPlaying(true);
+          showPlaybackState("playing");
+        },
+        () => {
+          setPlayBlocked(true);
+          setIsPlaying(false);
+          showPlaybackState("paused");
+        },
+      );
+    } else {
+      video.pause();
+      setIsPlaying(false);
+      showPlaybackState("paused");
+    }
+  }
+
   function toggleVideoSound() {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !isActive) return;
 
     const nextMuted = !isMuted;
     video.muted = nextMuted;
@@ -890,45 +1198,124 @@ function ReelCard({
     }
   }
 
-  useEffect(() => {
-    if (!cardRef.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setInView(entry.isIntersecting && entry.intersectionRatio >= 0.6),
-      { threshold: [0, 0.6, 1] },
-    );
-    observer.observe(cardRef.current);
-    return () => observer.disconnect();
-  }, []);
+  function handleMediaPointerDown(event: { clientX: number; clientY: number }) {
+    pointerStart.current = {
+      x: event.clientX,
+      y: event.clientY,
+      at: performance.now(),
+    };
+  }
 
-  useEffect(() => {
-    if (!videoRef.current) return;
-    if (!inView) {
-      videoRef.current.pause();
+  function handleMediaPointerUp(event: {
+    target: EventTarget | null;
+    clientX: number;
+    clientY: number;
+  }) {
+    const start = pointerStart.current;
+    pointerStart.current = null;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest("button, a, summary, input, textarea, select, [role='button'], .reel-content")
+    ) {
+      lastTap.current = null;
+      if (singleTapTimer.current !== null) {
+        window.clearTimeout(singleTapTimer.current);
+        singleTapTimer.current = null;
+      }
       return;
     }
-    void videoRef.current.play().then(
-      () => setPlayBlocked(false),
-      () => setPlayBlocked(true),
+    if (
+      !start ||
+      performance.now() - start.at > 600 ||
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) > 18
+    ) {
+      lastTap.current = null;
+      return;
+    }
+
+    const now = performance.now();
+    const previousTap = lastTap.current;
+    if (
+      previousTap &&
+      now - previousTap.at <= 280 &&
+      Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) <= 38
+    ) {
+      lastTap.current = null;
+      if (singleTapTimer.current !== null) {
+        window.clearTimeout(singleTapTimer.current);
+        singleTapTimer.current = null;
+      }
+      if (!post.viewer_liked) void handleLike();
+      return;
+    }
+
+    lastTap.current = { x: event.clientX, y: event.clientY, at: now };
+    if (singleTapTimer.current !== null) {
+      window.clearTimeout(singleTapTimer.current);
+    }
+    singleTapTimer.current = window.setTimeout(() => {
+      lastTap.current = null;
+      singleTapTimer.current = null;
+      if (media?.media_type === "video") togglePlayback();
+    }, 280);
+  }
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!isActive) {
+      video.pause();
+      return;
+    }
+    void video.play().then(
+      () => {
+        setPlayBlocked(false);
+        setIsPlaying(true);
+      },
+      () => {
+        setPlayBlocked(true);
+        setIsPlaying(false);
+      },
     );
-  }, [inView]);
+  }, [isActive, media?.media_type, media?.public_storage_path]);
 
   const captionParts = post.caption.split(/(#[\w-]+)/g);
   return (
-    <article className="reel-card" ref={cardRef}>
-      <div className="reel-media">
+    <article className="reel-card" data-post-id={post.post_id}>
+      <div
+        className={`reel-media${isPlaying ? " is-playing" : ""}`}
+        onPointerDown={handleMediaPointerDown}
+        onPointerUp={handleMediaPointerUp}
+      >
         {media?.media_type === "video" ? (
           <>
             <video
               ref={videoRef}
-              src={mediaUrl(media.public_storage_path)}
+              src={shouldPreload ? mediaUrl(media.public_storage_path) : undefined}
               muted={isMuted}
               loop
               playsInline
-              preload="metadata"
+              preload={shouldPreload ? "metadata" : "none"}
+              onLoadedData={() => setMediaReady(true)}
+              onCanPlay={() => setMediaReady(true)}
+              onWaiting={() => isActive && setMediaReady(false)}
+              onPlaying={() => {
+                setMediaReady(true);
+                setIsPlaying(true);
+              }}
+              onPause={() => setIsPlaying(false)}
+              onError={() => setMediaError(true)}
             />
+            {isActive && !mediaReady && !mediaError && !playBlocked && (
+              <span className="media-loading-indicator" role="status" aria-label="Loading video">
+                <LoaderCircle className="spin" size={27} />
+              </span>
+            )}
             <button
               className="video-sound-toggle"
               type="button"
+              disabled={!isActive}
               aria-label={isMuted ? "Turn video sound on" : "Mute video"}
               aria-pressed={!isMuted}
               onClick={toggleVideoSound}
@@ -936,24 +1323,41 @@ function ReelCard({
               {isMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
               <span>{isMuted ? "Sound off" : "Sound on"}</span>
             </button>
-            {playBlocked && (
+            {isActive && playBlocked && (
               <button
                 className="video-play-button"
                 type="button"
-                onClick={() => {
-                  void videoRef.current?.play().then(
-                    () => setPlayBlocked(false),
-                    () => setPlayBlocked(true),
-                  );
-                }}
+                onClick={togglePlayback}
               >
-                Play video
+                <Play size={16} fill="currentColor" /> Play video
               </button>
+            )}
+            {playbackIndicator && isActive && (
+              <span className={`playback-indicator ${playbackIndicator}`} aria-hidden="true">
+                {playbackIndicator === "playing" ? <Pause size={33} fill="currentColor" /> : <Play size={33} fill="currentColor" />}
+              </span>
             )}
           </>
         ) : media ? (
-          <img src={mediaUrl(media.public_storage_path)} alt={post.caption || `A look from ${post.owner_name}`} loading="lazy" />
+          <>
+            <img
+              src={mediaUrl(media.public_storage_path)}
+              alt={post.caption || `A look from ${post.owner_name}`}
+              loading={shouldPreload ? "eager" : "lazy"}
+              decoding="async"
+              onLoad={() => setMediaReady(true)}
+              onError={() => setMediaError(true)}
+            />
+            {isActive && !mediaReady && !mediaError && (
+              <span className="media-loading-indicator" role="status" aria-label="Loading image">
+                <LoaderCircle className="spin" size={27} />
+              </span>
+            )}
+          </>
         ) : null}
+        {mediaError && (
+          <span className="media-error" role="status">This moment could not be loaded.</span>
+        )}
         {showLikeBurst && (
           <span
             key={likeBurstKey}
@@ -974,17 +1378,29 @@ function ReelCard({
             <ArrowUpRight size={15} />
           </a>
           {post.caption.trim() && (
-            <p className="reel-caption">
-              {captionParts.map((part, index) =>
-                part.startsWith("#") ? (
-                  <button type="button" key={`${part}-${index}`} onClick={() => onSearchTag(part)}>
-                    {part}
-                  </button>
-                ) : (
-                  <span key={`${index}-${part}`}>{part}</span>
-                ),
+            <div className={`reel-caption${captionExpanded ? " expanded" : ""}`}>
+              <p>
+                {captionParts.map((part, index) =>
+                  part.startsWith("#") ? (
+                    <button type="button" key={`${part}-${index}`} onClick={() => actions.current.onSearchTag(part)}>
+                      {part}
+                    </button>
+                  ) : (
+                    <span key={`${index}-${part}`}>{part}</span>
+                  ),
+                )}
+              </p>
+              {post.caption.length > 120 && (
+                <button
+                  className="caption-expand"
+                  type="button"
+                  aria-expanded={captionExpanded}
+                  onClick={() => setCaptionExpanded((expanded) => !expanded)}
+                >
+                  {captionExpanded ? "less" : "more"}
+                </button>
               )}
-            </p>
+            </div>
           )}
           <div className="reel-post-meta">
             <span><Store size={13} /> Independent shop</span>
@@ -992,25 +1408,36 @@ function ReelCard({
           </div>
         </div>
         <div className="reel-actions">
+          <a
+            className="reel-profile-action"
+            href={`/moments/${encodeURIComponent(post.owner_slug)}`}
+            aria-label={`View ${post.owner_name}'s profile`}
+          >
+            <span className="reel-avatar">{post.owner_name.slice(0, 1).toUpperCase()}</span>
+          </a>
           <button className={post.viewer_liked ? "is-liked" : ""} type="button" aria-label={post.viewer_liked ? "Unlike post" : "Like post"} onClick={() => void handleLike()}>
             <Heart size={22} fill={post.viewer_liked ? "currentColor" : "none"} />
             <span>{formatCount(post.like_count)}</span>
           </button>
-          <button type="button" aria-label="Read comments" onClick={onComments}>
+          <button type="button" aria-label="Read comments" onClick={() => actions.current.onComments(post)}>
             <MessageCircle size={22} />
             <span>{formatCount(post.comment_count)}</span>
           </button>
-          <button className={post.viewer_favorited ? "is-saved" : ""} type="button" aria-label={post.viewer_favorited ? "Remove from saved looks" : "Save look"} onClick={onFavorite}>
+          <button className={post.viewer_favorited ? "is-saved" : ""} type="button" aria-label={post.viewer_favorited ? "Remove from saved looks" : "Save look"} onClick={() => actions.current.onFavorite(post)}>
             <Bookmark size={21} fill={post.viewer_favorited ? "currentColor" : "none"} />
             <span>Save</span>
           </button>
           <button
             type="button"
             aria-label={post.viewer_following ? "Unfollow shop" : "Follow shop"}
-            onClick={onFollow}
+            onClick={() => actions.current.onFollow(post)}
           >
             <UsersRound size={21} />
             <span>{post.viewer_following ? "Following" : "Follow"}</span>
+          </button>
+          <button type="button" aria-label="Share shop" onClick={() => actions.current.onShare(post)}>
+            <Share2 size={21} />
+            <span>Share</span>
           </button>
           <details className="reel-more-actions" ref={moreActionsRef}>
             <summary aria-label="More actions">
@@ -1023,20 +1450,10 @@ function ReelCard({
                 aria-label="Contact shop"
                 onClick={() => {
                   if (moreActionsRef.current) moreActionsRef.current.open = false;
-                  onContact();
+                  actions.current.onContact(post);
                 }}
               >
                 <Send size={17} /> Contact
-              </button>
-              <button
-                type="button"
-                aria-label="Share shop"
-                onClick={() => {
-                  if (moreActionsRef.current) moreActionsRef.current.open = false;
-                  onShare();
-                }}
-              >
-                <Share2 size={17} /> Share
               </button>
             </div>
           </details>
@@ -1044,7 +1461,7 @@ function ReelCard({
       </div>
     </article>
   );
-}
+});
 
 function AuthDialog({
   mode,
