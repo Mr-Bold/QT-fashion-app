@@ -21,6 +21,7 @@ import {
   LoaderCircle,
   LogIn,
   Mail,
+  MapPin,
   MessageCircle,
   MoreHorizontal,
   Pause,
@@ -78,6 +79,7 @@ type ShopProfile = {
   public_phone: string;
   public_whatsapp: string;
   public_email: string;
+  public_location?: string;
   contact_form_enabled: boolean;
 };
 
@@ -572,6 +574,11 @@ export function StorefrontApp() {
                 <p className="eyebrow">FASHION CONNECT SHOP</p>
                 <h1>{shopProfile.display_name}</h1>
                 <p>{shopProfile.bio || "Independent fashion, shared with the community."}</p>
+                {shopProfile.public_location && (
+                  <p className="shop-profile-location">
+                    <MapPin size={15} /> <span>{shopProfile.public_location}</span>
+                  </p>
+                )}
                 <div className="shop-contact-links">
                   {shopProfile.public_phone && (
                     <a href={`tel:${cleanPhone(shopProfile.public_phone)}`}><Phone size={15} /> Call</a>

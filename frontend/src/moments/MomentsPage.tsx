@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  Copy,
   Film,
   Globe,
   Grid2X2,
@@ -20,6 +21,7 @@ import {
   ImagePlus,
   LockKeyhole,
   LoaderCircle,
+  MapPin,
   MessageCircle,
   Plus,
   Send,
@@ -39,6 +41,7 @@ type Profile = {
   public_phone: string;
   public_whatsapp: string;
   public_email: string;
+  public_location: string;
   contact_form_enabled: boolean;
 };
 
@@ -103,6 +106,13 @@ function publicPageUrl(slug: string) {
     return `${storefrontUrl}/shop/${encodeURIComponent(slug)}`;
   }
   return `${window.location.origin}/moments/${encodeURIComponent(slug)}`;
+}
+
+function isMissingPublicLocationColumn(error: { code: string; message: string }) {
+  return (
+    error.message.includes("public_location") &&
+    (error.code === "42703" || error.code === "PGRST204")
+  );
 }
 
 async function invokeFunction(
@@ -219,6 +229,8 @@ export function MomentsPage({
   const [publicPhone, setPublicPhone] = useState("");
   const [publicWhatsApp, setPublicWhatsApp] = useState("");
   const [publicEmail, setPublicEmail] = useState("");
+  const [publicLocation, setPublicLocation] = useState("");
+  const [locationFieldAvailable, setLocationFieldAvailable] = useState(false);
   const [contactFormEnabled, setContactFormEnabled] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
@@ -233,6 +245,7 @@ export function MomentsPage({
   const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const draftPosts = useMemo(
@@ -260,30 +273,47 @@ export function MomentsPage({
   );
 
   const reload = useCallback(async () => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     setLoading(true);
     setErrorMessage("");
     try {
-      const [profileResult, postResult, messageResult] = await Promise.all([
-        supabase
+      const loadProfile = async (): Promise<Profile | null> => {
+        const result = await client
+          .from("owner_moment_profiles")
+          .select("owner_id,slug,display_name,bio,public_phone,public_whatsapp,public_email,public_location,contact_form_enabled")
+          .eq("owner_id", ownerId)
+          .maybeSingle();
+        if (!result.error) {
+          setLocationFieldAvailable(true);
+          return result.data as Profile | null;
+        }
+        if (!isMissingPublicLocationColumn(result.error)) throw result.error;
+
+        setLocationFieldAvailable(false);
+        const legacyResult = await client
           .from("owner_moment_profiles")
           .select("owner_id,slug,display_name,bio,public_phone,public_whatsapp,public_email,contact_form_enabled")
           .eq("owner_id", ownerId)
-          .maybeSingle(),
-        supabase
+          .maybeSingle();
+        if (legacyResult.error) throw legacyResult.error;
+        return legacyResult.data as Profile | null;
+      };
+      const [currentProfile, postResult, messageResult] = await Promise.all([
+        loadProfile(),
+        client
           .from("owner_moment_posts")
           .select("id,caption,visibility,status,created_at,published_at")
           .eq("owner_id", ownerId)
           .order("created_at", { ascending: false }),
-        supabase.rpc("get_owner_moment_contact_messages"),
+        client.rpc("get_owner_moment_contact_messages"),
       ]);
-      if (profileResult.error) throw profileResult.error;
       if (postResult.error) throw postResult.error;
       if (messageResult.error) throw messageResult.error;
 
       const postRows = (postResult.data ?? []) as Omit<Post, "media">[];
       const mediaResult = postRows.length
-        ? await supabase
+        ? await client
             .from("owner_moment_media")
             .select(
               "id,post_id,media_type,mime_type,file_name,file_size_bytes,display_order,storage_path,public_storage_path",
@@ -299,7 +329,6 @@ export function MomentsPage({
         mediaByPost.set(media.post_id, existing);
       }
 
-      const currentProfile = profileResult.data as Profile | null;
       setProfile(currentProfile);
       setContactMessages((messageResult.data ?? []) as ContactMessage[]);
       if (currentProfile) {
@@ -309,7 +338,10 @@ export function MomentsPage({
         setPublicPhone(currentProfile.public_phone ?? "");
         setPublicWhatsApp(currentProfile.public_whatsapp ?? "");
         setPublicEmail(currentProfile.public_email ?? "");
+        setPublicLocation(currentProfile.public_location ?? "");
         setContactFormEnabled(currentProfile.contact_form_enabled ?? false);
+      } else {
+        setPublicLocation("");
       }
       setPosts(
         postRows.map((post) => ({ ...post, media: mediaByPost.get(post.id) ?? [] })),
@@ -343,28 +375,43 @@ export function MomentsPage({
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "");
     setBusy("profile");
+    setLinkCopied(false);
     setErrorMessage("");
     try {
-      const { data, error } = await supabase
-        .from("owner_moment_profiles")
-        .upsert(
-          {
-            owner_id: ownerId,
-            slug: normalizedSlug,
-            display_name: displayName.trim(),
-            bio: bio.trim(),
-            public_phone: publicPhone.trim(),
-            public_whatsapp: publicWhatsApp.trim(),
-            public_email: publicEmail.trim(),
-            contact_form_enabled: contactFormEnabled,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "owner_id" },
-        )
-        .select("owner_id,slug,display_name,bio,public_phone,public_whatsapp,public_email,contact_form_enabled")
-        .single();
-      if (error) throw error;
-      setProfile(data as Profile);
+      const profileValues = {
+        owner_id: ownerId,
+        slug: normalizedSlug,
+        display_name: displayName.trim(),
+        bio: bio.trim(),
+        public_phone: publicPhone.trim(),
+        public_whatsapp: publicWhatsApp.trim(),
+        public_email: publicEmail.trim(),
+        contact_form_enabled: contactFormEnabled,
+        updated_at: new Date().toISOString(),
+      };
+      let updatedProfile: Profile;
+      if (locationFieldAvailable) {
+        const result = await supabase
+          .from("owner_moment_profiles")
+          .upsert(
+            { ...profileValues, public_location: publicLocation.trim() },
+            { onConflict: "owner_id" },
+          )
+          .select("owner_id,slug,display_name,bio,public_phone,public_whatsapp,public_email,public_location,contact_form_enabled")
+          .single();
+        if (result.error) throw result.error;
+        updatedProfile = result.data as Profile;
+      } else {
+        const result = await supabase
+          .from("owner_moment_profiles")
+          .upsert(profileValues, { onConflict: "owner_id" })
+          .select("owner_id,slug,display_name,bio,public_phone,public_whatsapp,public_email,contact_form_enabled")
+          .single();
+        if (result.error) throw result.error;
+        updatedProfile = { ...(result.data as Profile), public_location: "" };
+      }
+      setProfile(updatedProfile);
+      setPublicLocation(updatedProfile.public_location ?? "");
       setProfileOpen(false);
       setNotice("Your public page details are saved.");
     } catch (error) {
@@ -373,6 +420,24 @@ export function MomentsPage({
       );
     } finally {
       setBusy("");
+    }
+  }
+
+  async function copyPublicPageLink() {
+    if (!profile) return;
+    setLinkCopied(false);
+    setErrorMessage("");
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard access is not available in this browser.");
+      }
+      await navigator.clipboard.writeText(publicPageUrl(profile.slug));
+      setLinkCopied(true);
+      setNotice("Public page link copied.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? `Could not copy the public page link: ${error.message}` : "Could not copy the public page link.",
+      );
     }
   }
 
@@ -1167,9 +1232,21 @@ export function MomentsPage({
               <p className="moments-side-copy">Choose a page name and link so customers can visit your public posts.</p>
             )}
             {profile && (
-              <a className="moments-profile-url" href={publicPageUrl(profile.slug)} target="_blank" rel="noreferrer">
+              <p className="moments-profile-url">
+                <span>Public page link</span>
                 {publicPageUrl(profile.slug).replace(/^https?:\/\//, "")}
-              </a>
+              </p>
+            )}
+            {profile && (
+              <div className="moments-page-link-actions">
+                <button className="secondary-button" type="button" onClick={() => void copyPublicPageLink()}>
+                  {linkCopied ? <Check size={15} /> : <Copy size={15} />}
+                  {linkCopied ? "Copied" : "Copy link"}
+                </button>
+                <a className="secondary-button moments-visit-link" href={publicPageUrl(profile.slug)} target="_blank" rel="noreferrer">
+                  <ArrowUpRight size={15} /> Visit page
+                </a>
+              </div>
             )}
             {profileOpen && (
               <form className="moments-profile-form" onSubmit={(event) => void saveProfile(event)}>
@@ -1188,6 +1265,22 @@ export function MomentsPage({
                   About your shop
                   <textarea value={bio} onChange={(event) => setBio(event.target.value)} maxLength={500} rows={3} />
                 </label>
+                <label>
+                  Shop location (city or area)
+                  <input
+                    value={publicLocation}
+                    onChange={(event) => setPublicLocation(event.target.value)}
+                    maxLength={120}
+                    placeholder="e.g. Kumasi, Ashanti Region"
+                    disabled={!locationFieldAvailable}
+                    aria-describedby="moments-location-note"
+                  />
+                </label>
+                <p className="moments-location-note" id="moments-location-note">
+                  {locationFieldAvailable
+                    ? "This location appears on your public page. Share only a location you want visitors to see."
+                    : "Location is unavailable until the latest Moments database migration is applied."}
+                </p>
                 <label>
                   Public phone number
                   <input value={publicPhone} onChange={(event) => setPublicPhone(event.target.value)} maxLength={32} type="tel" placeholder="Leave blank to keep private" />
@@ -1276,7 +1369,7 @@ type PublicMomentRow = {
 
 export function PublicMomentsPage({ slug }: { slug: string }) {
   const [rows, setRows] = useState<PublicMomentRow[]>([]);
-  const [profile, setProfile] = useState<{ display_name: string; bio: string } | null>(null);
+  const [profile, setProfile] = useState<{ display_name: string; bio: string; public_location: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const displayName = profile?.display_name ?? "";
@@ -1316,8 +1409,9 @@ export function PublicMomentsPage({ slug }: { slug: string }) {
         const profileRows = (profileResult.data ?? []) as Array<{
           display_name: string;
           bio: string;
+          public_location?: string;
         }>;
-        setProfile(profileRows[0] ?? null);
+        setProfile(profileRows[0] ? { ...profileRows[0], public_location: profileRows[0].public_location ?? "" } : null);
         setRows((postsResult.data ?? []) as PublicMomentRow[]);
       }
       setLoading(false);
@@ -1341,6 +1435,9 @@ export function PublicMomentsPage({ slug }: { slug: string }) {
         <p className="moments-kicker">FASHION CONNECT MOMENTS</p>
         <h1>{displayName || (loading ? "Loading page…" : "Page not found")}</h1>
         {bio && <p>{bio}</p>}
+        {profile?.public_location && (
+          <p className="public-moments-location"><MapPin size={15} /> {profile.public_location}</p>
+        )}
       </section>
       {loading ? (
         <div className="public-moments-status" role="status">
