@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import {
+  ArrowLeft,
   ArrowUpRight,
   Bookmark,
   Check,
@@ -223,6 +224,7 @@ export function MomentsPage({
   const [files, setFiles] = useState<File[]>([]);
   const [caption, setCaption] = useState("");
   const [visibility, setVisibility] = useState<"private" | "public">("private");
+  const [pageView, setPageView] = useState<"dashboard" | "create" | "posts" | "messages">("dashboard");
   const [activeLibrary, setActiveLibrary] = useState<"published" | "drafts">("published");
   const [dragActive, setDragActive] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -240,6 +242,13 @@ export function MomentsPage({
     () => posts.filter((post) => post.status === "published"),
     [posts],
   );
+  const recentPosts = posts
+    .filter((post) => post.status === "published" || post.status === "draft")
+    .slice(0, 3);
+  const recentMessages = [...contactMessages]
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
+    .slice(0, 3);
+  const unreadMessages = contactMessages.filter((message) => message.status === "new").length;
   const filePreviews = useMemo(
     () => files.map((file) => ({ file, url: URL.createObjectURL(file) })),
     [files],
@@ -485,6 +494,7 @@ export function MomentsPage({
       setCaption("");
       setFiles([]);
       setVisibility("private");
+      setPageView("dashboard");
       setNotice(
         visibility === "public"
           ? "Your post is live on the public Fashion Connect storefront."
@@ -629,9 +639,29 @@ export function MomentsPage({
 
   return (
     <section className="moments-page" aria-label="Fashion Connect Moments">
-      <header className="moments-heading">
+      <header className="moments-dashboard-header">
+        <div>
+          <p className="moments-kicker">SHOP OWNER DASHBOARD</p>
+          <h2>{pageView === "dashboard" ? `Welcome back, ${(profile?.display_name || ownerName).split(" ")[0]}` : pageView === "create" ? "Create a post" : pageView === "posts" ? "Your posts" : "Shopper messages"}</h2>
+          <p>{pageView === "dashboard" ? "Here’s what’s happening with your shop moments." : pageView === "create" ? "Shape your post and preview how it will look to shoppers." : pageView === "posts" ? "Manage the posts saved and published on your page." : "Review and respond to messages from shoppers."}</p>
+        </div>
         <div className="moments-heading-actions">
-          {profile && (
+          {pageView !== "dashboard" && (
+            <button className="secondary-button" type="button" onClick={() => setPageView("dashboard")}>
+              <ArrowLeft size={15} /> Dashboard
+            </button>
+          )}
+          {pageView === "dashboard" && (
+            <>
+              <button className="secondary-button" type="button" onClick={() => setPageView("posts")}>
+                <Grid2X2 size={15} /> Manage posts
+              </button>
+              <button className="primary-button moments-dashboard-create" type="button" onClick={() => setPageView("create")}>
+                <Plus size={16} /> Create post
+              </button>
+            </>
+          )}
+          {pageView !== "dashboard" && profile && (
             <a
               className="secondary-button moments-visit-link"
               href={publicPageUrl(profile.slug)}
@@ -655,8 +685,117 @@ export function MomentsPage({
         </p>
       )}
 
-      <div className="moments-layout">
-        <div className="moments-composer-layout">
+      <section className="moments-dashboard" hidden={pageView !== "dashboard"} aria-label="Moments overview">
+        <div className="moments-dashboard-stats">
+          <article className="moments-stat-card">
+            <span className="moments-stat-icon published"><Globe size={18} /></span>
+            <div><strong>{loading ? "—" : publishedPosts.length}</strong><span>Published posts</span></div>
+            <small>Visible on your shop page</small>
+          </article>
+          <article className="moments-stat-card">
+            <span className="moments-stat-icon drafts"><Bookmark size={18} /></span>
+            <div><strong>{loading ? "—" : draftPosts.length}</strong><span>Saved drafts</span></div>
+            <small>Private and ready for later</small>
+          </article>
+          <article className="moments-stat-card">
+            <span className="moments-stat-icon messages"><MessageCircle size={18} /></span>
+            <div><strong>{loading ? "—" : unreadMessages}</strong><span>New messages</span></div>
+            <small>Waiting for your response</small>
+          </article>
+        </div>
+
+        <div className="moments-dashboard-content">
+          <section className="panel moments-dashboard-panel" aria-labelledby="moments-recent-posts-title">
+            <div className="moments-dashboard-panel-heading">
+              <div>
+                <p className="moments-kicker">YOUR CONTENT</p>
+                <h3 id="moments-recent-posts-title">Recent posts</h3>
+              </div>
+              <button className="secondary-button" type="button" onClick={() => setPageView("posts")}>
+                Manage all <ArrowUpRight size={14} />
+              </button>
+            </div>
+            {loading ? (
+              <div className="moments-dashboard-empty"><LoaderCircle className="moments-spinner" size={18} /> Loading posts…</div>
+            ) : recentPosts.length ? (
+              <div className="moments-recent-posts">
+                {recentPosts.map((post) => {
+                  const media = post.media[0];
+                  const previewUrl = post.status === "published" ? publicStorageUrl(media?.public_storage_path ?? null) : null;
+                  return (
+                    <article className="moments-recent-post" key={post.id}>
+                      {previewUrl && media?.media_type === "image" ? (
+                        <img src={previewUrl} alt="" loading="lazy" />
+                      ) : (
+                        <span className={`moments-recent-post-placeholder ${post.status}`}>
+                          {media?.media_type === "video" ? <Film size={18} /> : post.status === "published" ? <Globe size={18} /> : <LockKeyhole size={18} />}
+                        </span>
+                      )}
+                      <div className="moments-recent-post-copy">
+                        <span className={`moments-post-visibility ${post.status === "published" ? "public" : "private"}`}>
+                          {post.status === "published" ? <Globe size={12} /> : <LockKeyhole size={12} />}
+                          {post.status === "published" ? "Published" : "Private draft"}
+                        </span>
+                        <strong>{post.caption || (media?.file_name ?? "Untitled post")}</strong>
+                        <small>{friendlyDate(post.published_at ?? post.created_at)} · {post.media.length} {post.media.length === 1 ? "file" : "files"}</small>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="moments-dashboard-empty">
+                <ImagePlus size={20} />
+                <strong>Your first moment starts here</strong>
+                <span>Share a photo or video to introduce your latest work.</span>
+                <button className="primary-button" type="button" onClick={() => setPageView("create")}>
+                  <Plus size={15} /> Create your first post
+                </button>
+              </div>
+            )}
+          </section>
+
+          <section className="panel moments-dashboard-panel" aria-labelledby="moments-recent-messages-title">
+            <div className="moments-dashboard-panel-heading">
+              <div>
+                <p className="moments-kicker">SHOPPER MESSAGES</p>
+                <h3 id="moments-recent-messages-title">Recent messages</h3>
+              </div>
+              <button className="secondary-button" type="button" onClick={() => setPageView("messages")}>
+                Open inbox <ArrowUpRight size={14} />
+              </button>
+            </div>
+            {loading ? (
+              <div className="moments-dashboard-empty"><LoaderCircle className="moments-spinner" size={18} /> Loading messages…</div>
+            ) : recentMessages.length ? (
+              <div className="moments-dashboard-messages">
+                {recentMessages.map((message) => (
+                  <article className={`moments-dashboard-message ${message.status}`} key={message.message_id}>
+                    <span className="moments-message-avatar">{(message.shopper_name || "F").slice(0, 1).toUpperCase()}</span>
+                    <div>
+                      <div className="moments-dashboard-message-heading">
+                        <strong>{message.shopper_name || "Fashion Connect shopper"}</strong>
+                        <time>{friendlyDate(message.created_at)}</time>
+                      </div>
+                      <p>{message.body}</p>
+                    </div>
+                    {message.status === "new" && <span className="moments-unread-dot" aria-label="Unread" />}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="moments-dashboard-empty">
+                <MessageCircle size={20} />
+                <strong>No shopper messages yet</strong>
+                <span>Messages sent through your public page will show up here.</span>
+              </div>
+            )}
+          </section>
+        </div>
+      </section>
+
+      <div className={`moments-layout moments-view-${pageView}`}>
+        <div className="moments-composer-layout" hidden={pageView !== "create"}>
           <section className="panel moments-create-card" aria-labelledby="moments-create-title">
             <div className="moments-section-heading">
               <div className="moments-section-icon"><ImagePlus size={19} /></div>
@@ -776,9 +915,18 @@ export function MomentsPage({
                 )}
               </button>
               {!profile && (
-                <p className="moments-inline-hint">
-                  Set up your public page details before creating a post.
-                </p>
+                <div className="moments-inline-hint">
+                  Set up your public page before creating a post.{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPageView("dashboard");
+                      setProfileOpen(true);
+                    }}
+                  >
+                    Set up page
+                  </button>
+                </div>
               )}
             </form>
           </section>
@@ -846,7 +994,7 @@ export function MomentsPage({
           </aside>
         </div>
 
-          <section className="panel moments-library" aria-labelledby="moments-library-title">
+          <section className="panel moments-library" aria-labelledby="moments-library-title" hidden={pageView !== "posts"}>
             <div className="moments-library-heading">
               <div>
                 <p className="moments-kicker"><Grid2X2 size={12} /> YOUR CONTENT</p>
@@ -995,8 +1143,11 @@ export function MomentsPage({
             )}
           </section>
 
-        <aside className="moments-side-column">
-          <section className="panel moments-page-profile">
+        <aside
+          className={`moments-side-column moments-view-${pageView}`}
+          hidden={pageView !== "dashboard" && pageView !== "messages"}
+        >
+          <section className="panel moments-page-profile" hidden={pageView !== "dashboard"}>
             <div className="moments-profile-heading">
               <div>
                 <p className="moments-kicker">PUBLIC PAGE</p>
@@ -1059,7 +1210,7 @@ export function MomentsPage({
             )}
           </section>
 
-          <section className="panel moments-contact-inbox">
+          <section className="panel moments-contact-inbox" hidden={pageView !== "messages"}>
             <div className="moments-inbox-heading">
               <div>
                 <p className="moments-kicker">SHOPPER MESSAGES</p>
@@ -1097,7 +1248,7 @@ export function MomentsPage({
             )}
           </section>
 
-          <p className="moments-privacy-note">
+          <p className="moments-privacy-note" hidden={pageView !== "dashboard"}>
             Private drafts are accessible only to your signed-in shop account. Contact details are shown only when you add them above.
           </p>
         </aside>
