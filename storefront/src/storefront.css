@@ -28,6 +28,11 @@ body {
     #11100f;
 }
 
+html:has(.storefront-shell) {
+  scroll-snap-type: y mandatory;
+  scroll-padding-top: 74px;
+}
+
 button,
 input,
 textarea {
@@ -382,17 +387,19 @@ textarea:focus-visible {
 
 .feed-list {
   display: grid;
-  gap: 18px;
+  gap: 0;
 }
 
 .reel-card {
-  height: min(72vh, 730px);
-  min-height: 500px;
+  height: calc(100svh - 74px);
+  min-height: min(460px, calc(100svh - 74px));
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 20px;
   background: #211e1c;
-  scroll-margin-top: 95px;
+  scroll-margin-top: 74px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .reel-media {
@@ -865,7 +872,7 @@ textarea:focus-visible {
 }
 
 .shop-page .feed-list {
-  gap: 22px;
+  gap: 0;
 }
 
 .storefront-footer {
@@ -1218,7 +1225,7 @@ textarea:focus-visible {
   }
 
   .reel-card {
-    height: min(72vh, 710px);
+    height: calc(100svh - 74px);
   }
 }
 
@@ -1337,15 +1344,16 @@ textarea:focus-visible {
   }
 
   .feed-list {
-    gap: 12px;
+    gap: 0;
   }
 
   .reel-card {
-    height: min(77svh, 740px);
-    min-height: 460px;
+    height: calc(100svh - 62px);
+    min-height: min(420px, calc(100svh - 62px));
     border-right: 0;
     border-left: 0;
     border-radius: 0;
+    scroll-margin-top: 62px;
   }
 
   .reel-content {
@@ -1428,7 +1436,7 @@ textarea:focus-visible {
   }
 
   .shop-page .reel-card {
-    height: min(76svh, 720px);
+    height: calc(100svh - 62px);
   }
 
   .storefront-footer {
