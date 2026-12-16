@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  ArrowDown,
   ArrowUpRight,
   Bookmark,
   Check,
@@ -801,7 +802,12 @@ export function MomentsPage({
               <div className="moments-section-icon"><ImagePlus size={19} /></div>
               <div>
                 <h3 id="moments-create-title">Create a post</h3>
-                <p>Add media, write a caption, and choose your audience.</p>
+                <p>
+                  Add media, write a caption, and choose your audience.
+                  <a className="moments-preview-jump" href="#moments-post-preview">
+                    <ArrowDown size={13} /> Preview
+                  </a>
+                </p>
               </div>
             </div>
 
@@ -935,7 +941,7 @@ export function MomentsPage({
             <div className="moments-live-preview-heading">
               <div>
                 <p className="moments-kicker">SHOP FEED</p>
-                <h3>Post preview</h3>
+                <h3 id="moments-post-preview">Post preview</h3>
               </div>
               <span className={`moments-preview-audience ${visibility}`}>
                 {visibility === "public" ? <Globe size={12} /> : <LockKeyhole size={12} />}

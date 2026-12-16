@@ -1354,6 +1354,10 @@
   font-size: 16px;
 }
 
+.moments-preview-jump {
+  display: none;
+}
+
 .moments-preview-audience {
   display: inline-flex;
   min-height: 26px;
@@ -1748,6 +1752,19 @@
   .moments-contact-inbox,
   .moments-library {
     padding: 16px;
+  }
+
+  .moments-preview-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 6px;
+    color: #713e78;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
   }
 
   .moments-library-heading {
