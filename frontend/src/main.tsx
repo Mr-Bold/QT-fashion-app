@@ -2,6 +2,25 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 
+const now = new Date()
+const isSeasonalBranding =
+  now.getMonth() === 11 ||
+  (now.getMonth() === 0 && now.getDate() <= 10)
+const brandIcon = isSeasonalBranding
+  ? '/brand/fashion-connect-seasonal.png'
+  : '/brand/fashion-connect.png'
+const appManifest = document.querySelector<HTMLLinkElement>('#app-manifest')
+const appFavicon = document.querySelector<HTMLLinkElement>('#app-favicon')
+const appTouchIcon = document.querySelector<HTMLLinkElement>('#app-touch-icon')
+
+if (appManifest) {
+  appManifest.href = isSeasonalBranding
+    ? '/site-seasonal.webmanifest'
+    : '/site.webmanifest'
+}
+if (appFavicon) appFavicon.href = brandIcon
+if (appTouchIcon) appTouchIcon.href = brandIcon
+
 const root = document.getElementById('root')!
 const isStorefrontPage =
   /^\/(?:moments(?:\/[a-z0-9-]+)?|shop\/[a-z0-9-]+)\/?$/i.test(

@@ -6,27 +6,6 @@
     <link id="app-favicon" rel="icon" type="image/png" sizes="512x512" href="/brand/fashion-connect.png" />
     <link id="app-touch-icon" rel="apple-touch-icon" sizes="512x512" href="/brand/fashion-connect.png" />
     <link id="app-manifest" rel="manifest" href="/site.webmanifest" />
-    <script>
-      (() => {
-        const now = new Date();
-        const seasonal =
-          now.getMonth() === 11 ||
-          (now.getMonth() === 0 && now.getDate() <= 10);
-        const logo = seasonal
-          ? "/brand/fashion-connect-seasonal.png"
-          : "/brand/fashion-connect.png";
-        const manifest = document.getElementById("app-manifest");
-        const favicon = document.getElementById("app-favicon");
-        const touchIcon = document.getElementById("app-touch-icon");
-        if (manifest) {
-          manifest.href = seasonal
-            ? "/site-seasonal.webmanifest"
-            : "/site.webmanifest";
-        }
-        if (favicon) favicon.href = logo;
-        if (touchIcon) touchIcon.href = logo;
-      })();
-    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#fffdf9" />
     <meta name="description" content="Fashion Connect helps fashion shops manage customers, orders, measurements, and their atelier team." />
