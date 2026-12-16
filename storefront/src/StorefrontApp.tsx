@@ -18,6 +18,7 @@ import {
   LogIn,
   Mail,
   MessageCircle,
+  MoreHorizontal,
   Phone,
   RefreshCw,
   Search,
@@ -840,6 +841,7 @@ function ReelCard({
 }) {
   const cardRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const moreActionsRef = useRef<HTMLDetailsElement>(null);
   const [inView, setInView] = useState(false);
   const [playBlocked, setPlayBlocked] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
@@ -971,17 +973,19 @@ function ReelCard({
             </span>
             <ArrowUpRight size={15} />
           </a>
-          <p className="reel-caption">
-            {captionParts.map((part, index) =>
-              part.startsWith("#") ? (
-                <button type="button" key={`${part}-${index}`} onClick={() => onSearchTag(part)}>
-                  {part}
-                </button>
-              ) : (
-                <span key={`${index}-${part}`}>{part}</span>
-              ),
-            )}
-          </p>
+          {post.caption.trim() && (
+            <p className="reel-caption">
+              {captionParts.map((part, index) =>
+                part.startsWith("#") ? (
+                  <button type="button" key={`${part}-${index}`} onClick={() => onSearchTag(part)}>
+                    {part}
+                  </button>
+                ) : (
+                  <span key={`${index}-${part}`}>{part}</span>
+                ),
+              )}
+            </p>
+          )}
           <div className="reel-post-meta">
             <span><Store size={13} /> Independent shop</span>
             <span>{new Date(post.published_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
@@ -1000,18 +1004,42 @@ function ReelCard({
             <Bookmark size={21} fill={post.viewer_favorited ? "currentColor" : "none"} />
             <span>Save</span>
           </button>
-          <button type="button" aria-label="Follow shop" onClick={onFollow}>
+          <button
+            type="button"
+            aria-label={post.viewer_following ? "Unfollow shop" : "Follow shop"}
+            onClick={onFollow}
+          >
             <UsersRound size={21} />
             <span>{post.viewer_following ? "Following" : "Follow"}</span>
           </button>
-          <button type="button" aria-label="Contact shop" onClick={onContact}>
-            <Send size={20} />
-            <span>Contact</span>
-          </button>
-          <button type="button" aria-label="Share shop" onClick={onShare}>
-            <Share2 size={20} />
-            <span>Share</span>
-          </button>
+          <details className="reel-more-actions" ref={moreActionsRef}>
+            <summary aria-label="More actions">
+              <MoreHorizontal size={21} />
+              <span>More</span>
+            </summary>
+            <div className="reel-more-options">
+              <button
+                type="button"
+                aria-label="Contact shop"
+                onClick={() => {
+                  if (moreActionsRef.current) moreActionsRef.current.open = false;
+                  onContact();
+                }}
+              >
+                <Send size={17} /> Contact
+              </button>
+              <button
+                type="button"
+                aria-label="Share shop"
+                onClick={() => {
+                  if (moreActionsRef.current) moreActionsRef.current.open = false;
+                  onShare();
+                }}
+              >
+                <Share2 size={17} /> Share
+              </button>
+            </div>
+          </details>
         </div>
       </div>
     </article>

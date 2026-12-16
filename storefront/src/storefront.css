@@ -564,6 +564,66 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
+.reel-more-actions {
+  position: relative;
+}
+
+.reel-actions .reel-more-actions > summary {
+  min-width: 44px;
+  padding: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: #fffaf5;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.3));
+  list-style: none;
+}
+
+.reel-more-actions > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reel-more-actions > summary span {
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.reel-more-options {
+  position: absolute;
+  right: calc(100% + 9px);
+  bottom: 0;
+  min-width: 132px;
+  padding: 5px;
+  display: grid;
+  gap: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(25, 24, 23, 0.96);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(14px);
+}
+
+.reel-actions .reel-more-options button {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  justify-items: start;
+  gap: 8px;
+  border-radius: 8px;
+  color: #fffaf5;
+  filter: none;
+  font-size: 11px;
+  text-align: left;
+}
+
+.reel-actions .reel-more-options button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent-light);
+}
+
 .video-sound-toggle {
   position: absolute;
   z-index: 3;
